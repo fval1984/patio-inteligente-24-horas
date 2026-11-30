@@ -8593,7 +8593,7 @@
       ...recPatchBase,
       status: "EM_ABERTO",
       financeiro_aprovado_contas_receber: true,
-      data_vencimento: due,
+      period_end: recPatchBase?.period_end || due,
     };
   };
 
