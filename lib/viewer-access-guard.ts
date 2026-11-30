@@ -10,6 +10,15 @@ import { extractBearerToken, getUserIdFromAccessToken } from "@/lib/user-authori
 
 const VIEWER_FINANCE_ERROR = "O perfil Visualizador não tem acesso a informações financeiras.";
 const VIEWER_WRITE_ERROR = "O perfil Visualizador é somente consulta e não pode alterar dados.";
+const PRESTADOR_REMOCAO_ERROR = "O perfil Prestador de remoção tem acesso exclusivo ao módulo Remoção.";
+
+function deniedMessage(actor: PatioActor, kind: "finance" | "write"): string {
+  if (actor.role === "PRESTADOR_REMOCAO") return PRESTADOR_REMOCAO_ERROR;
+  if (kind === "finance") return VIEWER_FINANCE_ERROR;
+  return actor.role === "GESTOR_PISTA"
+    ? "O perfil Gestor de pista não pode alterar estes dados."
+    : VIEWER_WRITE_ERROR;
+}
 
 function tokenFrom(request: NextRequest, body: Record<string, unknown>): string {
   const fromBody = String(body?.access_token || body?.accessToken || "").trim();
@@ -55,11 +64,11 @@ export async function forbidViewerFinance(request: NextRequest): Promise<NextRes
   const body = await parseJsonBodyClone(request);
   const fromToken = await resolveActorFromRequest(request, body);
   if (fromToken && !actorCanAccessFinance(fromToken)) {
-    return NextResponse.json({ error: VIEWER_FINANCE_ERROR }, { status: 403 });
+    return NextResponse.json({ error: deniedMessage(fromToken, "finance") }, { status: 403 });
   }
   const fromHint = await actorFromUserIdHint(body);
   if (fromHint && !actorCanAccessFinance(fromHint)) {
-    return NextResponse.json({ error: VIEWER_FINANCE_ERROR }, { status: 403 });
+    return NextResponse.json({ error: deniedMessage(fromHint, "finance") }, { status: 403 });
   }
   return null;
 }
@@ -68,15 +77,7 @@ export async function forbidViewerWrite(request: NextRequest): Promise<NextRespo
   const body = await parseJsonBodyClone(request);
   const fromToken = await resolveActorFromRequest(request, body);
   if (fromToken && !actorCanWrite(fromToken)) {
-    return NextResponse.json(
-      {
-        error:
-          fromToken.role === "GESTOR_PISTA"
-            ? "O perfil Gestor de pista não pode alterar estes dados."
-            : VIEWER_WRITE_ERROR,
-      },
-      { status: 403 }
-    );
+    return NextResponse.json({ error: deniedMessage(fromToken, "write") }, { status: 403 });
   }
   return null;
 }
