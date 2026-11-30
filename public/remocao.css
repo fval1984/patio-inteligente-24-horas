@@ -1,0 +1,65 @@
+#viewRemocao.remocao-module-shell {
+  padding: 8px 4px 28px;
+}
+#viewRemocao .rem-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+#viewRemocao .rem-head h2 {
+  margin: 0 0 6px;
+}
+#viewRemocao .rem-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0;
+}
+#viewRemocao .rem-summary span {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  background: var(--card);
+}
+#viewRemocao .rem-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+#viewRemocao .rem-status {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  border: 1px solid var(--border);
+}
+#viewRemocao .rem-status--AGUARDANDO_ACEITE { background: #fef3c7; color: #92400e; }
+#viewRemocao .rem-status--DEVOLVIDO_CORRECAO { background: #ffedd5; color: #9a3412; }
+#viewRemocao .rem-status--APROVADO_AGUARDANDO_FISCAL { background: #dbeafe; color: #1e3a8a; }
+#viewRemocao .rem-status--DOCUMENTO_EMITIDO { background: #dcfce7; color: #166534; }
+#viewRemocao .rem-status--DOCUMENTO_CANCELADO { background: #fee2e2; color: #991b1b; }
+#viewRemocao .rem-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#viewRemocao .rem-actions button {
+  padding: 6px 8px;
+  font-size: 12px;
+}
+#viewRemocao .rem-motivo {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+[data-theme="dark"] #viewRemocao .rem-status--AGUARDANDO_ACEITE,
+[data-theme="dark"] #viewRemocao .rem-status--DEVOLVIDO_CORRECAO,
+[data-theme="dark"] #viewRemocao .rem-status--APROVADO_AGUARDANDO_FISCAL,
+[data-theme="dark"] #viewRemocao .rem-status--DOCUMENTO_EMITIDO,
+[data-theme="dark"] #viewRemocao .rem-status--DOCUMENTO_CANCELADO {
+  background: transparent;
+}
