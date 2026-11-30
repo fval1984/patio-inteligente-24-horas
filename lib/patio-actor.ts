@@ -1,8 +1,8 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 
-export type TrackManagerRole = "GESTOR_PISTA" | "VISTORIADOR" | "OPERADOR_CADASTRO" | "VISUALIZADOR";
+export type TrackManagerRole = "GESTOR_PISTA" | "VISTORIADOR" | "OPERADOR_CADASTRO" | "VISUALIZADOR" | "PRESTADOR_REMOCAO";
 
-export type PatioActorRole = "ADM" | "GESTOR_PISTA" | "VISTORIADOR" | "VISUALIZADOR";
+export type PatioActorRole = "ADM" | "GESTOR_PISTA" | "VISTORIADOR" | "VISUALIZADOR" | "PRESTADOR_REMOCAO";
 
 export type PatioActor = {
   authUserId: string;
@@ -21,6 +21,7 @@ export function normalizeTrackManagerRole(raw: unknown): TrackManagerRole {
   if (s === "VISTORIADOR") return "VISTORIADOR";
   if (s === "VISUALIZADOR" || s === "VIEWER") return "VISUALIZADOR";
   if (s === "OPERADOR_CADASTRO") return "OPERADOR_CADASTRO";
+  if (s === "PRESTADOR_REMOCAO" || s === "PRESTADOR_DE_REMOCAO") return "PRESTADOR_REMOCAO";
   return "GESTOR_PISTA";
 }
 
@@ -28,6 +29,7 @@ export function trackManagerRoleLabel(role: string | null | undefined): string {
   const n = normalizeTrackManagerRole(role);
   if (n === "VISTORIADOR") return "Vistoriador";
   if (n === "VISUALIZADOR") return "Visualizador";
+  if (n === "PRESTADOR_REMOCAO") return "Prestador de remoção";
   return "Gestor de pista";
 }
 
@@ -49,7 +51,7 @@ export function actorRequiresInspectorIdentification(actor: PatioActor): boolean
 
 /** Escrita geral (não inclui as 3 operações do Gestor de pista). */
 export function actorCanWrite(actor: PatioActor): boolean {
-  return actor.role !== "VISUALIZADOR" && actor.role !== "GESTOR_PISTA";
+  return actor.role !== "VISUALIZADOR" && actor.role !== "GESTOR_PISTA" && actor.role !== "PRESTADOR_REMOCAO";
 }
 
 export function actorCanInspectWrite(actor: PatioActor): boolean {
@@ -68,9 +70,9 @@ export function actorCanMutateOperationalFlow(actor: PatioActor): boolean {
   return actor.role === "ADM";
 }
 
-/** Visualizador e Gestor de pista não vêem nem mutam financeiro. Vistoriador e ADM inalterados. */
+/** Visualizador e Gestor de pista não vêem nem mutam financeiro. O prestador de remoção também fica de fora. */
 export function actorCanAccessFinance(actor: PatioActor): boolean {
-  return actor.role !== "VISUALIZADOR" && actor.role !== "GESTOR_PISTA";
+  return actor.role !== "VISUALIZADOR" && actor.role !== "GESTOR_PISTA" && actor.role !== "PRESTADOR_REMOCAO";
 }
 
 export function actorCanViewInspections(actor: PatioActor): boolean {
@@ -104,7 +106,9 @@ export async function resolvePatioActor(
         ? "VISTORIADOR"
         : delegatedRole === "VISUALIZADOR"
           ? "VISUALIZADOR"
-          : "GESTOR_PISTA";
+          : delegatedRole === "PRESTADOR_REMOCAO"
+            ? "PRESTADOR_REMOCAO"
+            : "GESTOR_PISTA";
     return {
       authUserId: uid,
       ownerUserId: String(data.owner_user_id),
