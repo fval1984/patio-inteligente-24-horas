@@ -53,7 +53,7 @@ export async function runDeleteTrackManager(
 
   const delegateUserId = String(body.user_id || "").trim();
   if (!delegateUserId) {
-    return { status: 400, body: { error: "Indique user_id do utilizador a remover." } };
+    return { status: 400, body: { error: "Indique user_id do usuário a remover." } };
   }
 
   let ownerId: string | null = null;
@@ -91,7 +91,7 @@ export async function runDeleteTrackManager(
   if (!linkResp.ok || !Array.isArray(linkRows) || !linkRows.length) {
     return {
       status: 404,
-      body: { error: "Utilizador não encontrado na lista de gestores desta conta." },
+      body: { error: "Usuário não encontrado na lista de gestores desta conta." },
     };
   }
 
@@ -135,8 +135,8 @@ export async function runDeleteTrackManager(
       email: linkRows[0]?.email || null,
       auth_deleted: authDeleted,
       message: authDeleted
-        ? "Utilizador removido. O acesso de login foi desativado."
-        : "Ligação removida. Se o login persistir, apague o utilizador em Supabase → Authentication.",
+        ? "Usuário removido. O acesso de login foi desativado."
+        : "Ligação removida. Se o login persistir, apague o usuário em Supabase → Authentication.",
     },
   };
 }
