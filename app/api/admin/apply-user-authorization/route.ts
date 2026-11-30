@@ -33,7 +33,7 @@ export async function POST() {
 
     return NextResponse.json({
       ok: true,
-      message: "Controle de acesso aplicado (user_accounts + utilizadores existentes ATIVO).",
+      message: "Controle de acesso aplicado (user_accounts + usuários existentes ATIVO).",
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
