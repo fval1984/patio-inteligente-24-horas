@@ -52,7 +52,7 @@ export async function GET() {
     {
       ok: true,
       route: "create-track-manager",
-      hint: "POST JSON: { access_token (JWT), password?, anon_key? } — sem e-mail/senha gera login gm_*@gestor.invalid e senha (initial_password uma vez). Opcional: email, password.",
+      hint: "POST JSON: { access_token (JWT), username, password?, contact_email?, anon_key? }. O login é o nome de usuário. O e-mail de contato não autentica.",
     },
     { status: 200 }
   );
