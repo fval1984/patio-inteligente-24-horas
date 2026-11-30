@@ -259,11 +259,63 @@
     </section>`;
   }
 
+  function cadastroAtivo(row) {
+    if (!row) return false;
+    if (row.ativo === false || row.active === false) return false;
+    return String(row.status || "").toUpperCase() !== "INATIVO";
+  }
+
+  function nomeCadastro(row) {
+    return String(row?.nome || row?.name || row?.nome_fantasia || row?.trade_name || "").trim();
+  }
+
+  function telefoneCadastro(row) {
+    return row?.whatsapp || row?.telefone || row?.phone || "";
+  }
+
   function parceiros(state) {
-    return (state?.partners || [])
-      .filter((p) => p && p.id && p.ativo !== false && String(p.status || "").toUpperCase() !== "INATIVO")
-      .map((p) => ({ id: String(p.id), nome: String(p.nome || "").trim() || "Sem nome", tel: p.whatsapp || p.telefone || "" }))
-      .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    const vistos = new Set();
+    const out = [];
+    const push = (row) => {
+      if (!row || row.id == null || row.id === "") return;
+      const id = String(row.id);
+      if (vistos.has(id)) return;
+      const nome = String(row.nome || "").trim();
+      if (!nome) return;
+      vistos.add(id);
+      out.push({ id, nome, tel: row.tel || "" });
+    };
+    const offices = state?.advocacyOffices || [];
+    const partners = state?.partners || [];
+    const nomeEscritorio = (id) => nomeCadastro(offices.find((o) => String(o.id) === String(id)));
+    const nomeParceiro = (id) => nomeCadastro(partners.find((p) => String(p.id) === String(id)));
+
+    offices.forEach((o) => {
+      if (!cadastroAtivo(o)) return;
+      push({ id: o.id, nome: nomeCadastro(o), tel: telefoneCadastro(o) });
+    });
+    partners.forEach((p) => {
+      if (!cadastroAtivo(p)) return;
+      push({ id: p.id, nome: nomeCadastro(p), tel: telefoneCadastro(p) });
+    });
+    (state?.advocacyOfficeManagers || []).forEach((m) => {
+      if (!cadastroAtivo(m)) return;
+      const nome = nomeCadastro(m);
+      const escritorio = nomeEscritorio(m.office_id);
+      push({ id: m.id, nome: escritorio ? `${nome} · ${escritorio}` : nome, tel: telefoneCadastro(m) });
+    });
+    (state?.partnerManagers || []).forEach((raw) => {
+      const rec =
+        global.partnerManagersService && typeof global.partnerManagersService.normalizeManagerRecord === "function"
+          ? global.partnerManagersService.normalizeManagerRecord(raw)
+          : raw;
+      if (!rec || !cadastroAtivo(rec)) return;
+      const nome = nomeCadastro(rec);
+      const origem = nomeEscritorio(rec.advocacy_office_id || rec.office_id) || nomeParceiro(rec.partner_id);
+      const papel = String(rec.kind || "").toUpperCase() === "COBRANCA" ? "Cobrança" : "";
+      push({ id: rec.id, nome: [nome, origem, papel].filter(Boolean).join(" · "), tel: telefoneCadastro(rec) });
+    });
+    return out.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
   }
 
   function optionsHtml(list, selectedId) {
@@ -622,6 +674,7 @@
     metaOf,
     fichaHtml,
     open,
+    opcoesResponsavel: parceiros,
     diasEntre,
     ymdLocal,
     endOfLocalDay,
