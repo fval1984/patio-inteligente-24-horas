@@ -22694,9 +22694,14 @@
       }
 
       function patioFichaMenuButtonsHtml(v) {
+        const reimpressao =
+          String(v?.status || "") === "REMOVIDO" && v?.data_saida
+            ? `<button class="secondary" data-action="reimprimir_ficha_vrp" data-id="${v.id}">Reimprimir ficha da remoção</button>`
+            : "";
         return (
           `<button class="secondary" data-action="ficha_tipo1" data-id="${v.id}">Ficha tipo 1 — Identificação</button>` +
-          `<button class="secondary" data-action="ficha_tipo2" data-id="${v.id}">Ficha tipo 2 — Identificação e financeiro</button>`
+          `<button class="secondary" data-action="ficha_tipo2" data-id="${v.id}">Ficha tipo 2 — Identificação e financeiro</button>` +
+          reimpressao
         );
       }
 
@@ -27266,6 +27271,200 @@
         menu.innerHTML = buildPatioVehicleActionsHtml(vehicle, { listContext, compact: false });
       }
 
+      function vrpRemocaoDataHora(iso) {
+        const date = new Date(iso);
+        if (!iso || Number.isNaN(date.getTime())) return { data: "", hora: "" };
+        const dd = String(date.getDate()).padStart(2, "0");
+        const mm = String(date.getMonth() + 1).padStart(2, "0");
+        const yyyy = String(date.getFullYear());
+        const hh = String(date.getHours()).padStart(2, "0");
+        const min = String(date.getMinutes()).padStart(2, "0");
+        return { data: `${dd}/${mm}/${yyyy}`, hora: `${hh}:${min}` };
+      }
+
+      async function vehicleIdFichaTipo1InnerHtml(vehicle, photoHtml) {
+        const modelo = [vehicle.marca, vehicle.modelo].filter(Boolean).join(" ") || "—";
+        const financeira = partnerNomeById(vehicle.financeira_id) || "";
+        const escritorio = vehicleAdvocacyOfficeNome(vehicle);
+        const leiloeiro = partnerNomeById(vehicle.leiloeiro_id) || "";
+        let foto = photoHtml;
+        if (foto == null) {
+          const photoUrl = await loadVehicleMainPhotoUrl(vehicle);
+          foto = photoUrl
+            ? `<img class="vif-photo" alt="Fotografia do veículo" crossorigin="anonymous" src="${escapeHtml(photoUrl)}" />`
+            : "";
+        }
+        let events = [];
+        let contatoMap = new Map();
+        try {
+          const { data, error } = await supabase
+            .from("vehicle_events")
+            .select("*")
+            .eq("vehicle_id", vehicle.id)
+            .order("data_evento", { ascending: true });
+          if (!error) events = data || [];
+          contatoMap = await loadVehicleContatoMap(vehicle.id);
+        } catch (e) {
+          events = [];
+        }
+        let timelineHtml = "";
+        if (events.length) {
+          timelineHtml = `<ol class="vif-timeline">${events
+            .map((evt) => {
+              const title = formatPatioEventTitle(evt.tipo);
+              const when = formatDateTime(evt.data_evento);
+              const contatoTxt = (
+                (window.contatosAvulsos &&
+                  window.contatosAvulsos.historicoLinhas(contatoMap.get(String(evt.id || "")))) ||
+                []
+              ).join(" · ");
+              const extra = [evt.descricao || "", contatoTxt].filter(Boolean).join(" — ");
+              const extraHtml = extra ? ` — ${extra}` : "";
+              return `<li><strong>${escapeHtml(title)}${escapeHtml(extraHtml)}</strong><time>${escapeHtml(
+                when || "—"
+              )}</time></li>`;
+            })
+            .join("")}</ol>`;
+        } else {
+          timelineHtml = `<p class="vif-empty">Ainda não há acontecimentos registrados para consulta.</p>`;
+        }
+        const vinculos = [];
+        if (financeira) vinculos.push(vifMetaRow("Instituição financeira", financeira));
+        if (escritorio && escritorio !== "—") vinculos.push(vifMetaRow("Escritório responsável", escritorio));
+        if (leiloeiro) vinculos.push(vifMetaRow("Leilão / leiloeiro", leiloeiro));
+        const destLab = destinacaoLabelPt(vehicle.destinacao);
+        if (destLab) vinculos.push(vifMetaRow("Destinação", destLab));
+        if (normalizeDestinacao(vehicle.destinacao) === "RESTITUICAO") {
+          vinculos.push(vifMetaRow("Responsável pela restituição", vehicle.restituicao_responsavel_nome || "—"));
+        }
+        return `
+          <img src="/assets/ampliguard-logo-official.png?v=20261109qr1" alt="AMPLIGUARD" class="vif-logo" onerror="this.onerror=null;this.src='/assets/ampliguard-marca.png?v=20260917logo2'" />
+          <p class="vif-kicker">Identificação do veículo</p>
+          <div class="vif-plate-visual">${plateVisualHtml(vehicle.placa, "lg")}</div>
+          <p class="vif-model">${escapeHtml(modelo)}</p>
+          ${foto}
+          <dl class="vif-meta">
+            ${vifMetaRow("Cor", vehicle.cor || "—")}
+            ${vehicle.quem_trouxe ? vifMetaRow("Quem trouxe", vehicle.quem_trouxe) : ""}
+            ${vifMetaRow("Entrada no pátio", formatDateTime(vehicle.data_entrada) || "—")}
+          </dl>
+          ${
+            vinculos.length
+              ? `<section><h2>Informações vinculadas</h2><dl class="vif-meta">${vinculos.join("")}</dl></section>`
+              : ""
+          }
+          <section>
+            <h2>Histórico</h2>
+            ${timelineHtml}
+          </section>
+          <p class="vif-foot">AMPLIGUARD</p>
+        `;
+      }
+
+      async function printFicha1NaRemocao(vehicle, dataSaidaIso) {
+        const stamp = vrpRemocaoDataHora(dataSaidaIso || vehicle?.data_saida);
+        if (!stamp.data || !stamp.hora) {
+          alert("Não há data e horário da remoção para imprimir a ficha.");
+          return;
+        }
+        const host = document.createElement("div");
+        host.setAttribute("aria-hidden", "true");
+        host.style.cssText =
+          "position:fixed;left:-12000px;top:0;width:420px;background:#ffffff;z-index:-1;pointer-events:none;";
+        const capture = document.createElement("div");
+        capture.className = "vif-capture";
+        capture.innerHTML = await vehicleIdFichaTipo1InnerHtml(vehicle);
+        host.appendChild(capture);
+        document.body.appendChild(host);
+        try {
+          await Promise.all(
+            [...host.querySelectorAll("img")].map(
+              (img) =>
+                new Promise((resolve) => {
+                  if (img.complete) {
+                    resolve();
+                    return;
+                  }
+                  img.addEventListener("load", () => resolve(), { once: true });
+                  img.addEventListener("error", () => resolve(), { once: true });
+                })
+            )
+          );
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const h2c = await loadHtml2Canvas();
+          const canvas = await h2c(capture, {
+            backgroundColor: "#ffffff",
+            scale: 2,
+            useCORS: true,
+            allowTaint: true,
+            logging: false,
+            width: capture.scrollWidth,
+            height: capture.scrollHeight,
+            windowWidth: capture.scrollWidth,
+            windowHeight: capture.scrollHeight,
+          });
+          const img = canvas.toDataURL("image/jpeg", 0.92);
+          const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8" /><title>Ficha 1 — ${escapeHtml(
+            vehicle.placa || "remoção"
+          )}</title><style>
+            @page { size: A4 portrait; margin: 8mm; }
+            html, body { margin: 0; padding: 0; background: #fff; }
+            .folha { width: 194mm; height: 281mm; display: flex; flex-direction: column; overflow: hidden; page-break-inside: avoid; break-inside: avoid; }
+            .folha img { display: block; width: 100%; height: auto; max-height: 198mm; object-fit: contain; object-position: top center; flex: 1 1 auto; }
+            .vrp-rodape { flex: 0 0 auto; margin-top: 4mm; font-family: Arial, Helvetica, sans-serif; font-size: 12pt; line-height: 1.45; color: #111; }
+            .vrp-rodape p { margin: 0 0 2.5mm; }
+          </style></head><body><div class="folha">
+            <img alt="Ficha 1" src="${img}" />
+            <div class="vrp-rodape">
+              <p><strong>Data da remoção:</strong> ${escapeHtml(stamp.data)}</p>
+              <p><strong>Horário da remoção:</strong> ${escapeHtml(stamp.hora)}</p>
+              <p><strong>Responsável pela remoção:</strong> __________________________________</p>
+              <p><strong>CPF:</strong> __________________________________</p>
+              <p><strong>Assinatura do responsável pela remoção:</strong></p>
+              <p>________________________________________________________</p>
+            </div>
+          </div></body></html>`;
+          const iframe = document.createElement("iframe");
+          iframe.setAttribute("title", "Impressão da ficha de remoção");
+          iframe.setAttribute("aria-hidden", "true");
+          iframe.style.cssText =
+            "position:fixed;left:-9999px;top:0;width:900px;height:1200px;border:0;opacity:0;pointer-events:none;z-index:-1;overflow:hidden;";
+          document.body.appendChild(iframe);
+          const win = iframe.contentWindow;
+          if (!win) {
+            iframe.remove();
+            alert("Não foi possível preparar a impressão neste navegador.");
+            return;
+          }
+          win.document.open();
+          win.document.write(html);
+          win.document.close();
+          const impresso = win.document.querySelector("img");
+          await new Promise((resolve) => {
+            if (!impresso || impresso.complete) {
+              resolve();
+              return;
+            }
+            impresso.addEventListener("load", () => resolve(), { once: true });
+            impresso.addEventListener("error", () => resolve(), { once: true });
+          });
+          win.focus();
+          win.print();
+          setTimeout(() => {
+            try {
+              iframe.remove();
+            } catch (e) {
+              /* ignore */
+            }
+          }, 800);
+        } catch (e) {
+          console.error(e);
+          alert("Não foi possível abrir a impressão da Ficha 1.");
+        } finally {
+          host.remove();
+        }
+      }
+
       async function openVehicleIdFicha(vehicle, tipo) {
         if (!vehicleIdFichaModal || !vehicleIdFichaCapture || !vehicle) return;
         const kind = Number(tipo) === 2 ? 2 : 1;
@@ -27405,75 +27604,8 @@
           return;
         }
 
-        let events = [];
-        let contatoMap = new Map();
-        try {
-          const { data, error } = await supabase
-            .from("vehicle_events")
-            .select("*")
-            .eq("vehicle_id", vehicle.id)
-            .order("data_evento", { ascending: true });
-          if (!error) events = data || [];
-          contatoMap = await loadVehicleContatoMap(vehicle.id);
-        } catch (e) {
-          events = [];
-        }
-
-        let timelineHtml = "";
-        if (events.length) {
-          timelineHtml = `<ol class="vif-timeline">${events
-            .map((evt) => {
-              const title = formatPatioEventTitle(evt.tipo);
-              const when = formatDateTime(evt.data_evento);
-              const contatoTxt = (
-                (window.contatosAvulsos &&
-                  window.contatosAvulsos.historicoLinhas(contatoMap.get(String(evt.id || "")))) ||
-                []
-              ).join(" · ");
-              const extra = [evt.descricao || "", contatoTxt].filter(Boolean).join(" — ");
-              const extraHtml = extra ? ` — ${extra}` : "";
-              return `<li><strong>${escapeHtml(title)}${escapeHtml(extraHtml)}</strong><time>${escapeHtml(
-                when || "—"
-              )}</time></li>`;
-            })
-            .join("")}</ol>`;
-        } else {
-          timelineHtml = `<p class="vif-empty">Ainda não há acontecimentos registrados para consulta.</p>`;
-        }
-
-        const vinculos = [];
-        if (financeira) vinculos.push(vifMetaRow("Instituição financeira", financeira));
-        if (escritorio && escritorio !== "—") vinculos.push(vifMetaRow("Escritório responsável", escritorio));
-        if (leiloeiro) vinculos.push(vifMetaRow("Leilão / leiloeiro", leiloeiro));
-        const destLab = destinacaoLabelPt(vehicle.destinacao);
-        if (destLab) vinculos.push(vifMetaRow("Destinação", destLab));
-        if (normalizeDestinacao(vehicle.destinacao) === "RESTITUICAO") {
-          vinculos.push(vifMetaRow("Responsável pela restituição", vehicle.restituicao_responsavel_nome || "—"));
-        }
-
         vehicleIdFichaCapture.classList.remove("vif-capture--tipo2");
-        vehicleIdFichaCapture.innerHTML = `
-          <img src="/assets/ampliguard-logo-official.png?v=20261109qr1" alt="AMPLIGUARD" class="vif-logo" onerror="this.onerror=null;this.src='/assets/ampliguard-marca.png?v=20260917logo2'" />
-          <p class="vif-kicker">Identificação do veículo</p>
-          <div class="vif-plate-visual">${plateVisualHtml(vehicle.placa, "lg")}</div>
-          <p class="vif-model">${escapeHtml(modelo)}</p>
-          ${photoHtml}
-          <dl class="vif-meta">
-            ${vifMetaRow("Cor", vehicle.cor || "—")}
-            ${vehicle.quem_trouxe ? vifMetaRow("Quem trouxe", vehicle.quem_trouxe) : ""}
-            ${vifMetaRow("Entrada no pátio", formatDateTime(vehicle.data_entrada) || "—")}
-          </dl>
-          ${
-            vinculos.length
-              ? `<section><h2>Informações vinculadas</h2><dl class="vif-meta">${vinculos.join("")}</dl></section>`
-              : ""
-          }
-          <section>
-            <h2>Histórico</h2>
-            ${timelineHtml}
-          </section>
-          <p class="vif-foot">AMPLIGUARD</p>
-        `;
+        vehicleIdFichaCapture.innerHTML = await vehicleIdFichaTipo1InnerHtml(vehicle, photoHtml);
       }
 
       function closeVehicleIdFichaModalFn() {
@@ -32799,6 +32931,7 @@ ${body}
           action !== "ficha" &&
           action !== "ficha_tipo1" &&
           action !== "ficha_tipo2" &&
+          action !== "reimprimir_ficha_vrp" &&
           action !== "historico" &&
           action !== "ver_vistoria" &&
           action !== "baixar_qr" &&
@@ -33062,6 +33195,15 @@ ${body}
           closePatioVehicleActionsModalFn();
           closeVehicleIdFichaModalFn();
           await loadVehicles();
+          return;
+        }
+
+        if (action === "reimprimir_ficha_vrp") {
+          if (String(vehicle?.status || "") !== "REMOVIDO" || !vehicle?.data_saida) {
+            alert("A reimpressão usa a data e o horário já gravados na remoção.");
+            return;
+          }
+          await printFicha1NaRemocao(vehicle, vehicle.data_saida);
           return;
         }
 
@@ -33917,6 +34059,7 @@ ${body}
             await refreshFichaIfOpen(id);
             fichaModal.classList.add("hidden");
             delete fichaModal.dataset.openVehicleId;
+            await printFicha1NaRemocao({ ...liveVehicle, status: "REMOVIDO", data_saida: dataSaida }, dataSaida);
             if (!pistaFinanceOk) {
               alert(
                 `A saída foi registrada, mas o lançamento financeiro não foi concluído:\n\n${pistaFinanceWarning || "Não foi possível criar o título da liberação."}`
@@ -34057,6 +34200,7 @@ ${body}
           }
           }
           updateDashboard();
+          await printFicha1NaRemocao({ ...liveVehicle, status: "REMOVIDO", data_saida: dataSaida }, dataSaida);
           if (!vrpFinanceOk) {
             alert(
               `A saída foi registrada, mas o lançamento financeiro não foi concluído:\n\n${financeWarning || "Não foi possível criar o título da liberação."}`
