@@ -137,4 +137,31 @@ const duplicado = ap.validar(
 );
 assert.strictEqual(duplicado.ok, false);
 
+const opcoes = ap.opcoesResponsavel({
+  partners: [
+    { id: "p1", nome: "Financeira Sul", ativo: true },
+    { id: "p2", nome: "Parceiro inativo", status: "INATIVO" },
+    { id: "o1", nome: "Não duplicar" },
+  ],
+  advocacyOffices: [
+    { id: "o1", name: "Escritório Alfa", active: true },
+    { id: "o2", name: "Escritório Parado", active: false },
+  ],
+  advocacyOfficeManagers: [
+    { id: "g1", name: "Ana", office_id: "o1", active: true },
+    { id: "g2", name: "Bruno", office_id: "o1", active: false },
+  ],
+  partnerManagers: [{ id: "g3", name: "Carlos", partner_id: "p1", kind: "COBRANCA", status: "ATIVO" }],
+});
+const nomes = opcoes.map((p) => p.nome);
+assert.ok(nomes.includes("Financeira Sul"));
+assert.ok(nomes.includes("Escritório Alfa"));
+assert.ok(nomes.includes("Ana · Escritório Alfa"));
+assert.ok(nomes.includes("Carlos · Financeira Sul · Cobrança"));
+assert.ok(!nomes.includes("Parceiro inativo"));
+assert.ok(!nomes.includes("Escritório Parado"));
+assert.ok(!nomes.some((n) => n.startsWith("Bruno")));
+assert.strictEqual(opcoes.filter((p) => p.id === "o1").length, 1);
+assert.notStrictEqual(opcoes.find((p) => p.id === "o1").nome, "Não duplicar");
+
 console.log("acerto-parcial: ok");
