@@ -519,7 +519,6 @@
       status: "EM_ABERTO",
       period_start: checado.periodo.inicio.toISOString(),
       period_end: checado.periodo.fim.toISOString(),
-      data_vencimento: checado.vencimento,
       financeiro_aprovado_contas_receber: true,
       patio_liberado_financeiro: true,
       contas_receber_em: agora,
