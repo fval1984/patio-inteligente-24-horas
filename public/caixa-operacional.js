@@ -795,7 +795,7 @@
         data: line.saida || line.entrada,
         origem: ymd(line.saida || line.entrada || r?.period_end || r?.period_start),
         lancamento: r?.created_at || r?.contas_receber_em || r?.faturado_em,
-        venc: r?.data_vencimento || "",
+        venc: (typeof global.financeContaDueYmd === "function" ? global.financeContaDueYmd(r, "receivable") : "") || r?.data_vencimento || "",
         valor: Number(line.valor || 0),
         saldo: saldoLinha(line),
         situacao: "Pendente",
@@ -2463,13 +2463,13 @@
                     pagamento_liberacao: "faturado",
                     lancamento_liberacao_em: new Date().toISOString(),
                     responsavel_nome: nome,
+                    vencimento: venc,
                   }),
                 }
               : {};
           let gravado = await db
             .from("receivables")
             .update({
-              data_vencimento: venc,
               cobranca_destinatario_nome: nome,
               cobranca_destinatario_contato: contato,
               ...metaPatch,
@@ -2479,7 +2479,7 @@
           if (gravado.error) {
             gravado = await db
               .from("receivables")
-              .update({ data_vencimento: venc, cobranca_destinatario_nome: nome })
+              .update({ cobranca_destinatario_nome: nome })
               .eq("id", line.receivableId)
               .eq("user_id", user);
           }
@@ -2495,7 +2495,7 @@
         const r = line.receivable || recebivelPorId(line.receivableId);
         const atual = r || {};
         const venc = vencimentoDaNovaLiberacao("vista", line, r);
-        const patch = { data_vencimento: venc };
+        const patch = {};
         if (typeof global.receivablePackObservacoesMeta === "function") {
           patch.cobranca_destinatario_nome = nome;
           patch.responsavel_pagamento = String(atual.responsavel_pagamento || "").startsWith("[[finmeta:")
@@ -2505,6 +2505,7 @@
             pagamento_liberacao: "vista",
             lancamento_liberacao_em: new Date().toISOString(),
             responsavel_nome: nome,
+            vencimento: venc,
           });
         }
         const meta = await db
