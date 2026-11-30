@@ -39,5 +39,6 @@ export function displayManagerIdentity(emailOrLogin: string): string {
   if (!s) return "—";
   const m = s.match(/^([a-z0-9._-]+)@gestor\.(local|invalid)$/i);
   if (m) return m[1];
+  if (s.includes("@")) return s.split("@")[0];
   return s;
 }
