@@ -7988,6 +7988,7 @@
     <link rel="stylesheet" href="/vehicle-labels.css?v=20261109qr2" />
     <link rel="stylesheet" href="/vehicle-id-ficha.css?v=20261126ficha2" />
     <link rel="stylesheet" href="/cobranca-module.css?v=20261116vis1" />
+    <link rel="stylesheet" href="/remocao.css?v=20261130rem1" />
     <link rel="stylesheet" href="/caixa-operacional.css?v=20261126entradas1" />
   </head>
   <body class="auth-screen-active">
@@ -8070,6 +8071,10 @@
             <button type="button" class="dashboard-system-btn" id="dashboardOpenHome" data-ag-go="dashboard">
               <span class="ag-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg></span>
               <span class="dashboard-system-btn__title">Dashboard</span>
+            </button>
+            <button type="button" class="dashboard-system-btn" id="dashboardOpenRemocao" data-ag-go="remocao">
+              <span class="ag-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>
+              <span class="dashboard-system-btn__title">Remoção</span>
             </button>
             <div class="ag-nav-group" data-nav-module="patio">
               <button type="button" class="dashboard-system-btn" id="dashboardOpenPatio" aria-expanded="false" aria-controls="agNavPatioSub">
@@ -8229,6 +8234,9 @@
         </div>
         <button type="button" id="logoutBtn" class="hidden" aria-hidden="true" tabindex="-1">Sair</button>
 
+        <div id="viewRemocao" class="panel hidden remocao-module-shell">
+          <div id="remocaoRoot"></div>
+        </div>
         <div id="viewDashboard" class="panel dashboard-shell">
           <div class="toolbar">
             <div>
@@ -9726,6 +9734,7 @@
                 Cria um utilizador só para a pista: <strong>Nome</strong> e <strong>senha</strong>. O funcionário abre a <strong>mesma app</strong> (este site) →
                 <strong>Entrar</strong> → escreve o <strong>mesmo nome</strong> e a <strong>senha</strong> (se o nome não tiver @, não precisa de e-mail).
                 O perfil <strong>Vistoriador</strong> abre só o módulo de vistoria (tablet compartilhado).
+                O perfil <strong>Prestador de remoção</strong> abre só o módulo Remoção.
               </p>
               <div id="trackManagerFormWrap" class="hidden">
                 <div class="form-grid">
@@ -9743,6 +9752,7 @@
                       <option value="GESTOR_PISTA">Gestor de pista</option>
                       <option value="VISTORIADOR">Vistoriador</option>
                       <option value="VISUALIZADOR">Visualizador</option>
+                      <option value="PRESTADOR_REMOCAO">Prestador de remoção</option>
                     </select>
                   </div>
                 </div>
@@ -11370,6 +11380,7 @@
           <button type="button" id="appHeaderMenuClose" class="secondary">Fechar</button>
         </div>
         <button type="button" class="header-menu-top" data-view="dashboard">AMPLIGUARD</button>
+        <button type="button" class="header-menu-top" id="headerOpenRemocao" data-view="remocao">Remoção</button>
 
         <details class="header-menu-details" id="headerDetailsPatio">
           <summary>Gestão de pátio</summary>
@@ -11478,6 +11489,8 @@
     <script src="/advocacy-offices-ui.js?v=20261022parceiro1"></script>
     <script src="/cobranca-service.js?v=20261116cx6"></script>
     <script src="/cobranca-ui.js?v=20261126libfin1"></script>
+    <script src="/remocao-service.js?v=20261130rem1"></script>
+    <script src="/remocao-ui.js?v=20261130rem1"></script>
     <script src="/finance-caixa-hub.js?v=20261116caixa1"></script>
     <script src="/periodo-filtro.js?v=20261123periodo1"></script>
     <script src="/vinculo-filtros.js?v=20261124per1"></script>
@@ -12296,6 +12309,7 @@
         biExecutivo: document.getElementById("viewBiExecutivo"),
         escritorios: document.getElementById("viewEscritorios"),
         cobranca: document.getElementById("viewCobranca"),
+        remocao: document.getElementById("viewRemocao"),
       };
       const patioFlyoutClose = document.getElementById("patioFlyoutClose");
       const patioMenuNewVehicle = document.getElementById("patioMenuNewVehicle");
@@ -12609,6 +12623,16 @@
       function agNavigate(go) {
         if (!go) return;
         rememberUserNavigation();
+        if (typeof isPrestadorRemocao !== "undefined" && isPrestadorRemocao) {
+          openMainView("remocao");
+          syncAgSideNav();
+          return;
+        }
+        if (go === "remocao") {
+          openMainView("remocao");
+          syncAgSideNav();
+          return;
+        }
         if (go === "dashboard") {
           if (typeof isVistoriador !== "undefined" && isVistoriador) openMainView("patio");
           else openMainView("dashboard");
@@ -12649,6 +12673,7 @@
         else if (visible("viewLista")) key = "lista:" + (currentListaView || "vnp");
         else if (visible("viewConfiguracoes")) key = "config:" + (typeof currentConfigSubview !== "undefined" ? currentConfigSubview : "dados");
         else if (visible("viewBiExecutivo")) key = "bi";
+        else if (visible("viewRemocao")) key = "remocao";
         else if (visible("viewDashboard")) key = "dashboard";
         nav.querySelectorAll("[data-ag-go]").forEach((btn) => {
           btn.classList.toggle("is-current", btn.getAttribute("data-ag-go") === key);
@@ -12663,6 +12688,7 @@
           }
         });
         document.getElementById("dashboardOpenHome")?.classList.toggle("active", key === "dashboard");
+        document.getElementById("dashboardOpenRemocao")?.classList.toggle("active", key === "remocao");
         document.getElementById("dashboardOpenBi")?.classList.toggle("active", key === "bi");
       }
       window.syncAgSideNav = syncAgSideNav;
@@ -12698,6 +12724,10 @@
 
       async function initAppData(forceReload) {
         if (!state.user?.id) return;
+        if (typeof isPrestadorRemocao !== "undefined" && isPrestadorRemocao) {
+          appInitUserId = state.user.id;
+          return;
+        }
         if (!forceReload && appInitUserId === state.user.id && (state.vehicles?.length || state.partners?.length)) {
           return;
         }
@@ -12727,6 +12757,9 @@
       async function callFinanceCompetencyApi(path, payload) {
         if (typeof isVisualizador !== "undefined" && isVisualizador) {
           throw new Error("O perfil Visualizador não tem acesso ao financeiro.");
+        }
+        if (typeof isPrestadorRemocao !== "undefined" && isPrestadorRemocao) {
+          throw new Error("O perfil Prestador de remoção tem acesso exclusivo ao módulo Remoção.");
         }
         const token = typeof getAccessTokenForApi === "function" ? await getAccessTokenForApi() : null;
         const resp = await fetch(path, {
@@ -12758,6 +12791,7 @@
       let isGestorPista = false;
       let isVistoriador = false;
       let isVisualizador = false;
+      let isPrestadorRemocao = false;
       const ADM_PC_MIN_WIDTH_PX = 901;
 
       function hidesFinancialValues() {
@@ -12769,12 +12803,13 @@
           view === "financeiro" ||
           view === "cobranca" ||
           view === "configuracoes" ||
-          view === "biExecutivo"
+          view === "biExecutivo" ||
+          view === "remocao"
         );
       }
 
       function isAdmDesktopPc() {
-        if (isGestorPista || isVistoriador || isVisualizador) return false;
+        if (isGestorPista || isVistoriador || isVisualizador || isPrestadorRemocao) return false;
         try {
           return window.matchMedia(`(min-width: ${ADM_PC_MIN_WIDTH_PX}px)`).matches;
         } catch (e) {
@@ -12809,6 +12844,7 @@
       }
 
       function defaultHomeViewForRole() {
+        if (isPrestadorRemocao) return "remocao";
         if (isVistoriador) return "patio";
         return "dashboard";
       }
@@ -19149,6 +19185,10 @@
       }
 
       function applyAppLaunchConfig(cfg) {
+        if (isPrestadorRemocao) {
+          showMainView("remocao");
+          return;
+        }
         if (isVistoriador) {
           showMainView("patio");
           setPatioView("vistoria");
@@ -19345,10 +19385,12 @@
         isGestorPista = false;
         isVistoriador = false;
         isVisualizador = false;
+        isPrestadorRemocao = false;
         window.isGestorPista = false;
         window.isVistoriador = false;
         window.isVisualizador = false;
-        document.body.classList.remove("role-vistoriador", "role-gestor-pista", "role-visualizador");
+        window.isPrestadorRemocao = false;
+        document.body.classList.remove("role-vistoriador", "role-gestor-pista", "role-visualizador", "role-prestador-remocao");
         document.getElementById("gestorPistaWelcomeBanner")?.classList.add("hidden");
         document.getElementById("vistoriadorWelcomeBanner")?.classList.add("hidden");
         appInitUserId = null;
@@ -19362,6 +19404,8 @@
         isGestorPista = false;
         isVistoriador = false;
         isVisualizador = false;
+        isPrestadorRemocao = false;
+        window.isPrestadorRemocao = false;
         state.patioOwnerUserId = null;
         try {
           if (!supabase || !state?.user?.id) return false;
@@ -19394,6 +19438,11 @@
           }
           if (role === "VISUALIZADOR" || role === "VIEWER") {
             isVisualizador = true;
+            return true;
+          }
+          if (role === "PRESTADOR_REMOCAO") {
+            isPrestadorRemocao = true;
+            window.isPrestadorRemocao = true;
             return true;
           }
           isGestorPista = true;
@@ -19437,6 +19486,7 @@
           "dashboardOpenParceiros",
           "dashboardOpenLista",
           "dashboardOpenConfiguracoes",
+          "dashboardOpenRemocao",
         ].forEach((id) => {
           const btn = document.getElementById(id);
           if (!btn) return;
@@ -19444,6 +19494,8 @@
           if (isVistoriador) show = vistoriadorVisible.has(id);
           if (isVisualizador || isGestorPista) show = visualizadorVisible.has(id);
           if (id === "dashboardOpenFinance" || id === "dashboardOpenBi") show = show && !isVisualizador && !isGestorPista;
+          if (isPrestadorRemocao) show = id === "dashboardOpenRemocao";
+          else if (id === "dashboardOpenRemocao") show = !isVistoriador && !isVisualizador && !isGestorPista;
           btn.classList.toggle("hidden", !show);
           btn.style.display = show ? "" : "none";
           btn.closest(".ag-nav-group")?.classList.toggle("hidden", !show);
@@ -19453,6 +19505,7 @@
       function syncMobileModuleNavHighlight(view) {
         const viewToId = {
           dashboard: "dashboardOpenHome",
+          remocao: "dashboardOpenRemocao",
           patio: "dashboardOpenPatio",
           financeiro: "dashboardOpenFinance",
           cobranca: "dashboardOpenFinance",
@@ -19468,6 +19521,10 @@
       }
 
       function openDefaultHomeView() {
+        if (isPrestadorRemocao) {
+          showMainView("remocao");
+          return;
+        }
         if (isVistoriador) {
           showMainView("patio");
           setPatioView("vistoria");
@@ -19486,7 +19543,8 @@
         const saved = resolveViewForDevice(readPersistedMainView());
         const fallback = defaultHomeViewForRole();
         let view = saved && views[saved] ? saved : fallback;
-        if (isVistoriador) view = "patio";
+        if (isPrestadorRemocao) view = "remocao";
+        else if (isVistoriador) view = "patio";
         else if ((isVisualizador || isGestorPista) && isViewerForbiddenView(view)) view = fallback;
         view = resolveViewForDevice(view);
         if (view === "patio") openPatioSubview("no_patio");
@@ -19522,8 +19580,29 @@
 
         document.getElementById("gestorPistaWelcomeBanner")?.classList.add("hidden");
         document.getElementById("vistoriadorWelcomeBanner")?.classList.add("hidden");
-        document.body.classList.remove("role-vistoriador", "role-gestor-pista", "role-visualizador");
+        document.body.classList.remove("role-vistoriador", "role-gestor-pista", "role-visualizador", "role-prestador-remocao");
         goDashboardFromPlate?.classList.remove("hidden");
+        document.getElementById("headerOpenRemocao")?.classList.add("hidden");
+        if (isPrestadorRemocao) {
+          document.body.classList.add("role-prestador-remocao");
+          window.isPrestadorRemocao = true;
+          window.isGestorPista = false;
+          window.isVistoriador = false;
+          window.isVisualizador = false;
+          document.querySelectorAll("#appHeaderMenu button[data-view]").forEach((btn) => {
+            const show = btn.getAttribute("data-view") === "remocao";
+            btn.classList.toggle("hidden", !show);
+            btn.style.display = show ? "" : "none";
+          });
+          document.querySelectorAll("#appHeaderMenu .header-menu-details").forEach((el) => el.classList.add("hidden"));
+          document.getElementById("plateSearchForm")?.classList.add("hidden");
+          document.getElementById("headerOpenRemocao")?.classList.remove("hidden");
+          goDashboardFromPlate?.classList.add("hidden");
+          applyMobileModuleNavRestrictions();
+          if (!opts.skipDefaultView) showMainView("remocao");
+          applyRegisteredUserGreeting();
+          return;
+        }
         if (isVistoriador) {
           try {
             navStack.splice(0, navStack.length, "patio", "patio:vistoria");
@@ -19625,9 +19704,13 @@
           document.getElementById("dashboardSystemEntry")?.classList.remove("dashboard-system-entry--single");
           document.getElementById("dashboardOpenFinance")?.classList.remove("hidden");
           document.getElementById("headerDetailsFinance")?.classList.remove("hidden");
+          document.getElementById("headerOpenRemocao")?.classList.remove("hidden");
+          const headerRemocao = document.getElementById("headerOpenRemocao");
+          if (headerRemocao) headerRemocao.style.display = "";
           window.isGestorPista = false;
           window.isVistoriador = false;
           window.isVisualizador = false;
+          window.isPrestadorRemocao = false;
           const patioOpsHead = document.querySelector("#patioInicioPanel .patio-inicio-ops-section h4");
           if (patioOpsHead) patioOpsHead.textContent = "Indicadores operacionais";
           applyAdmDesktopPcRestrictions();
@@ -32430,7 +32513,7 @@ ${body}
                 anon_key: supabaseKey,
                 email,
                 password: ownerChosenPassword,
-                role: ["VISTORIADOR", "VISUALIZADOR"].includes((trackManagerRole?.value || "").toUpperCase())
+                role: ["VISTORIADOR", "VISUALIZADOR", "PRESTADOR_REMOCAO"].includes((trackManagerRole?.value || "").toUpperCase())
                   ? (trackManagerRole.value || "").toUpperCase()
                   : "GESTOR_PISTA",
               }),
@@ -34205,7 +34288,7 @@ ${body}
         menu.querySelectorAll(".header-menu-details").forEach((d) => d.classList.remove("header-menu-details--current"));
         menu.querySelectorAll(".header-menu-top[data-view]").forEach((btn) => {
           const v = btn.getAttribute("data-view");
-          btn.classList.toggle("header-menu-top--current", v === view && (v === "dashboard" || v === "biExecutivo"));
+          btn.classList.toggle("header-menu-top--current", v === view && (v === "dashboard" || v === "biExecutivo" || v === "remocao"));
         });
         if (view === "patio") menu.querySelector("#headerDetailsPatio")?.classList.add("header-menu-details--current");
         else if (view === "parceiros") menu.querySelector("#headerDetailsParceiros")?.classList.add("header-menu-details--current");
@@ -34217,6 +34300,9 @@ ${body}
 
       function showMainView(view) {
         view = resolveViewForDevice(view);
+        if (isPrestadorRemocao) {
+          view = "remocao";
+        }
         if (isVistoriador) {
           view = "patio";
         }
@@ -34251,6 +34337,8 @@ ${body}
           document.title = "AMPLIGUARD · BI Executivo";
         } else if (view === "escritorios") {
           document.title = "AMPLIGUARD · Escritórios de Advocacia";
+        } else if (view === "remocao") {
+          document.title = "AMPLIGUARD · Remoção";
         } else {
           document.title = "AMPLIGUARD";
         }
@@ -34266,6 +34354,7 @@ ${body}
           escritorios: ["Relacionamento", "Escritórios"],
           configuracoes: ["Administração", "Configurações"],
           biExecutivo: ["Operação", "BI executivo"],
+          remocao: ["Operação", "Remoção"],
         };
         const pair = chrome[view] || ["Sistema", "AMPLIGUARD"];
         if (kickerEl) kickerEl.textContent = pair[0];
@@ -34296,6 +34385,9 @@ ${body}
         if (view === "cobranca") {
           if (typeof window.cobrancaUi?.mount === "function") window.cobrancaUi.mount();
         }
+        if (view === "remocao") {
+          if (typeof window.remocaoUi?.mount === "function") window.remocaoUi.mount();
+        }
         if (view === "escritorios") {
           if (typeof window.advocacyOfficesUi?.bindOnce === "function") window.advocacyOfficesUi.bindOnce();
           const cadHidden = document.getElementById("aoCadastroPanel")?.classList.contains("hidden");
@@ -34303,7 +34395,7 @@ ${body}
             window.advocacyOfficesUi.setSubview(cadHidden ? "relatorio" : "cadastro");
           }
         }
-        const headerModViews = ["dashboard", "patio", "parceiros", "lista", "configuracoes", "financeiro", "biExecutivo", "escritorios", "cobranca"];
+        const headerModViews = ["dashboard", "patio", "parceiros", "lista", "configuracoes", "financeiro", "biExecutivo", "escritorios", "cobranca", "remocao"];
         if (headerModViews.includes(view) && lastAppHeaderModuleView !== view) {
           document.querySelectorAll("#appHeaderMenu > .header-menu-details").forEach((d) => d.removeAttribute("open"));
           lastAppHeaderModuleView = view;
@@ -34377,7 +34469,13 @@ ${body}
           .map((r) => {
             const roleRaw = String(r.role || "").toUpperCase();
             const perfil =
-              roleRaw === "VISTORIADOR" ? "Vistoriador" : roleRaw === "VISUALIZADOR" ? "Visualizador" : "Gestor de pista";
+              roleRaw === "VISTORIADOR"
+                ? "Vistoriador"
+                : roleRaw === "VISUALIZADOR"
+                  ? "Visualizador"
+                  : roleRaw === "PRESTADOR_REMOCAO"
+                    ? "Prestador de remoção"
+                    : "Gestor de pista";
             const rotulo = escapeHtml(displayManagerIdentity((r.email || "—").trim()));
             const uid = String(r.user_id || "").trim();
             if (!uid) {
@@ -34479,6 +34577,10 @@ ${body}
         if (view === "cobranca") view = "financeiro";
         rememberUserNavigation();
         view = resolveViewForDevice(view);
+        if (isPrestadorRemocao) {
+          showMainView("remocao");
+          return;
+        }
         if (isVistoriador) {
           showMainView("patio");
           setPatioView("vistoria");
@@ -34853,6 +34955,11 @@ ${body}
         rememberUserNavigation();
         if (!view) return;
         view = resolveViewForDevice(view);
+        if (isPrestadorRemocao) {
+          showMainView("remocao");
+          closeAppHeaderMenu();
+          return;
+        }
         if (isVistoriador) {
           showMainView("patio");
           setPatioView("vistoria");
