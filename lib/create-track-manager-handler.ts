@@ -1,7 +1,13 @@
 import { createClient } from "@supabase/supabase-js";
 import { randomBytes } from "node:crypto";
 import { normalizeTrackManagerRole, resolvePatioActor } from "@/lib/patio-actor";
-import { displayManagerIdentity } from "@/lib/manager-login";
+import {
+  isContactEmail,
+  isTechnicalAuthEmail,
+  listAuthUsers,
+  normalizeUsername,
+  pickAuthUserForUsername,
+} from "@/lib/username-auth";
 import { activateTrackManagerAccount } from "@/lib/user-authorization";
 
 /** Só para diagnóstico: lê `role` do JWT sem verificar assinatura. */
@@ -21,6 +27,8 @@ function jwtRoleClaimUnsafe(jwt: string): string | null {
 
 type CreateTrackManagerBody = {
   email?: string;
+  username?: string;
+  contact_email?: string;
   password?: string;
   role?: string;
   /** JWT da sessão do dono (preferir enviar no corpo — não depender do header Authorization na Vercel). */
@@ -46,10 +54,6 @@ function generateGestorInitialPassword(): string {
   return out;
 }
 
-function isValidEmailFormat(s: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim());
-}
-
 export type CreateTrackManagerResult = {
   status: number;
   body: Record<string, unknown>;
@@ -62,7 +66,7 @@ function extractBearerToken(authHeader: string | null): string | null {
   return authHeader.slice(7).trim() || null;
 }
 
-/** Procura utilizador Auth pelo e-mail (várias páginas) — só com service role. */
+/** Procura usuário Auth pelo e-mail técnico (várias páginas) — só com service role. */
 async function findAuthUserIdByEmail(
   supabaseUrl: string,
   serviceRoleKey: string,
@@ -194,23 +198,50 @@ export async function runCreateTrackManager(
   if (requesterActor.role !== "ADM") {
     return {
       status: 403,
-      body: { error: "Apenas a conta principal (ADM) pode criar utilizadores." },
+      body: { error: "Apenas a conta principal (ADM) pode criar usuários." },
     };
   }
 
   const requestedRole = normalizeTrackManagerRole(body.role);
   let email = (body.email || "").trim().toLowerCase();
+  const usernameInput = String(body.username || "").trim();
+  const contactRaw = String(body.contact_email || "").trim();
   let password = (body.password || "").trim();
   let initialPasswordForResponse: string | undefined;
-  const autoLogin = !email;
   const autoPassword = !password;
-
-  if (email && !isValidEmailFormat(email)) {
-    return { status: 400, body: { error: "Formato de e-mail inválido." } };
+  let contactEmail: string | null = null;
+  if (contactRaw) {
+    if (!isContactEmail(contactRaw)) {
+      return { status: 400, body: { error: "E-mail de contato inválido." } };
+    }
+    contactEmail = contactRaw.toLowerCase();
   }
-  if (!email) {
+  if (usernameInput.includes("@")) {
+    return { status: 400, body: { error: "O nome de usuário não pode ser um e-mail." } };
+  }
+  let username = normalizeUsername(usernameInput);
+  if (!username && email && isTechnicalAuthEmail(email)) {
+    username = normalizeUsername(email.split("@")[0]);
+  }
+  if (!username && !email) {
     email = generateGestorLoginEmail();
+    username = email.split("@")[0];
   }
+  if (email && !isTechnicalAuthEmail(email) && !username) {
+    return {
+      status: 400,
+      body: { error: "O acesso é criado com nome de usuário. O e-mail de contato fica no campo próprio." },
+    };
+  }
+  if (!username || username.length < 3 || username.length > 48 || !/^[a-z0-9._-]+$/.test(username)) {
+    return {
+      status: 400,
+      body: { error: "Nome de usuário inválido. Use de 3 a 48 caracteres: letras, números, ponto, hífen ou _." },
+    };
+  }
+  email = `${username}@gestor.invalid`;
+  const autoLogin = !String(body.username || "").trim() && !String(body.email || "").trim();
+
   if (!password) {
     password = generateGestorInitialPassword();
     initialPasswordForResponse = password;
@@ -223,8 +254,30 @@ export async function runCreateTrackManager(
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
+  try {
+    const listed = await listAuthUsers(supabaseUrl, serviceRoleKey);
+    const picked = pickAuthUserForUsername(username, listed);
+    if (picked.user || picked.ambiguous) {
+      return { status: 409, body: { error: "Este nome de usuário já está em uso." } };
+    }
+  } catch {
+    return { status: 503, body: { error: "Não foi possível conferir se o usuário já existe. Tente de novo." } };
+  }
+  const mappedName = await adminClient.from("user_usernames").select("user_id").eq("username", username).maybeSingle();
+  if (!mappedName.error && mappedName.data?.user_id) {
+    return { status: 409, body: { error: "Este nome de usuário já está em uso." } };
+  }
+
+  async function rememberUsername(userId: string | null) {
+    if (!userId) return;
+    await adminClient.from("user_usernames").upsert(
+      { user_id: userId, username, contact_email: contactEmail },
+      { onConflict: "user_id" }
+    );
+  }
+
   /**
-   * Sempre email_confirm: true — o utilizador fica confirmado na hora e o Supabase NÃO envia
+   * Sempre email_confirm: true — o usuário fica confirmado na hora e o Supabase NÃO envia
    * e-mail de confirmação (evita «email rate limit exceeded» no plano gratuito).
    * Partilhe o link da app, o login e a senha com o gestor por WhatsApp / SMS / etc.
    */
@@ -245,8 +298,10 @@ export async function runCreateTrackManager(
         password,
         email_confirm: true,
         user_metadata: {
-          display_name: displayManagerIdentity(email),
+          display_name: username,
           patio_role: requestedRole,
+          username,
+          ...(contactEmail ? { contact_email: contactEmail } : {}),
         },
       }),
     });
@@ -265,7 +320,7 @@ export async function runCreateTrackManager(
           status: adminResp.status,
           body: {
             error:
-              "Este e-mail / nome de acesso já está registado no Auth, mas não foi possível localizar o UID. Confirme no Supabase → Authentication → Users ou use «Associar gestor» com o UUID.",
+              "Este nome de usuário já está no acesso, mas não foi possível localizar o cadastro. Confirme no Supabase → Authentication → Users.",
             details: adminJson?.msg || adminJson?.message || adminJson?.error,
           },
         };
@@ -276,7 +331,7 @@ export async function runCreateTrackManager(
         (typeof d === "string" ? d : null) ||
         adminJson?.error ||
         adminJson?.error_description ||
-        "Falha ao criar utilizador (Auth). Verifique palavra-passe (mín. 6 caracteres) e políticas de e-mail no Supabase.";
+        "Falha ao criar usuário (Auth). Verifique a senha (mínimo 6 caracteres) e as políticas de e-mail no Supabase.";
       const bearerMsg = /bearer|valid bearer/i.test(String(technical));
       const hint401 =
         adminResp.status === 401 && bearerMsg
@@ -292,6 +347,8 @@ export async function runCreateTrackManager(
   } catch (e: any) {
     return { status: 500, body: { error: e?.message || "Failed to create user" } };
   }
+
+  await rememberUsername(newUserId);
 
   try {
     const activated = await activateTrackManagerAccount(adminClient, newUserId);
@@ -409,6 +466,7 @@ export async function runCreateTrackManager(
           body: {
             user_id: newUserId,
             email,
+            username,
             already_linked: true,
             message: "Este gestor já estava associado à sua conta.",
           },
@@ -425,6 +483,7 @@ export async function runCreateTrackManager(
       body: {
         user_id: newUserId,
         email,
+        username,
         role: requestedRole,
         ...(autoLogin ? { generated_login: true } : {}),
         ...(autoPassword && initialPasswordForResponse && !reusedExistingAuthUser
@@ -434,7 +493,7 @@ export async function runCreateTrackManager(
           ? {
               existing_auth_user: true,
               message:
-                "Este login já existia no Auth; foi só criada a ligação de gestor. A senha que indicou não altera a conta — redefina a palavra-passe no Supabase (Authentication) se precisar.",
+                "Este login já existia no acesso; foi só criada a ligação de gestor. A senha indicada não altera a conta.",
             }
           : {}),
       },
