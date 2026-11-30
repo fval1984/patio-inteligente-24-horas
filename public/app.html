@@ -14626,8 +14626,8 @@
             lancamento_liberacao_recuperado: true,
             lancamento_liberacao_em: new Date().toISOString(),
             responsavel_nome: decisao.responsavel,
+            vencimento: decisao.vencimento,
           });
-          extra.data_vencimento = decisao.vencimento;
           const venc = await writeReceivablePatch(r.id, extra);
           if (venc?.row) {
             const idx = (state.receivables || []).findIndex((x) => String(x.id) === String(r.id));
@@ -15496,7 +15496,10 @@
 
       function financeContaDueYmd(record, kind) {
         if (!record) return "";
-        if (kind === "receivable") return String(record.period_end || record.created_at || "").slice(0, 10);
+        if (kind === "receivable") {
+          const meta = financeMetaUnpack(financeReceivableMetaText(record)).meta || {};
+          return String(meta.vencimento || record.period_end || record.created_at || "").slice(0, 10);
+        }
         return String(record.data_vencimento || record.created_at || "").slice(0, 10);
       }
       window.financeContaDueYmd = financeContaDueYmd;
