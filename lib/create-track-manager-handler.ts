@@ -359,6 +359,16 @@ export async function runCreateTrackManager(
             },
           };
         }
+        if (requestedRole === "PRESTADOR_REMOCAO") {
+          return {
+            status: 400,
+            body: {
+              error:
+                "O perfil Prestador de remoção ainda não está na base. Execute supabase/remocao.sql no SQL Editor do Supabase e tente de novo.",
+              user_id: newUserId,
+            },
+          };
+        }
         insertResp = await insertTrackManager({ ...baseRow });
         insertJson = await insertResp.json().catch(() => ({}));
       } else if (/check constraint|track_managers_role_check|invalid input/i.test(errText) && requestedRole === "VISTORIADOR") {
@@ -376,6 +386,15 @@ export async function runCreateTrackManager(
           body: {
             error:
               "O perfil VISUALIZADOR ainda não está na base. Execute supabase/track_managers_visualizador_role.sql no SQL Editor do Supabase e tente de novo.",
+            user_id: newUserId,
+          },
+        };
+      } else if (/check constraint|track_managers_role_check|invalid input/i.test(errText) && requestedRole === "PRESTADOR_REMOCAO") {
+        return {
+          status: 400,
+          body: {
+            error:
+              "O perfil Prestador de remoção ainda não está na base. Execute supabase/remocao.sql no SQL Editor do Supabase e tente de novo.",
             user_id: newUserId,
           },
         };
