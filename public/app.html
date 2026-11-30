@@ -22699,7 +22699,7 @@
       function patioFichaMenuButtonsHtml(v) {
         const reimpressao =
           String(v?.status || "") === "REMOVIDO" && v?.data_saida
-            ? `<button class="secondary" data-action="reimprimir_ficha_vrp" data-id="${v.id}">Reimprimir ficha da remoção</button>`
+            ? `<button class="secondary" data-action="reimprimir_ficha_vrp" data-id="${v.id}">Reimprimir comprovante de retirada</button>`
             : "";
         return (
           `<button class="secondary" data-action="ficha_tipo1" data-id="${v.id}">Ficha tipo 1 — Identificação</button>` +
@@ -27364,95 +27364,171 @@
         `;
       }
 
-      async function printFicha1NaRemocao(vehicle, dataSaidaIso) {
-        const stamp = vrpRemocaoDataHora(dataSaidaIso || vehicle?.data_saida);
+      function vrpQuando(iso) {
+        const partes = vrpRemocaoDataHora(iso);
+        if (!partes.data) return "—";
+        return `${partes.data} às ${partes.hora}`;
+      }
+
+      async function nomeResponsavelRemocao(vehicleId, informado) {
+        const direto = String(informado || "").trim();
+        if (direto) return direto;
+        if (!vehicleId || !supabase) return "—";
+        try {
+          const { data, error } = await supabase
+            .from("vehicle_events")
+            .select("responsavel, data_evento")
+            .eq("vehicle_id", vehicleId)
+            .eq("tipo", "REMOVIDO")
+            .order("data_evento", { ascending: false })
+            .limit(1);
+          if (!error) {
+            const nome = String(data?.[0]?.responsavel || "").trim();
+            if (nome) return nome;
+          }
+        } catch (e) {
+          /* a reimpressão segue com o que estiver no veículo */
+        }
+        return "—";
+      }
+
+      async function printFicha1NaRemocao(vehicle, dataSaidaIso, responsavelInformado) {
+        const saidaIso = dataSaidaIso || vehicle?.data_saida;
+        const stamp = vrpRemocaoDataHora(saidaIso);
         if (!stamp.data || !stamp.hora) {
-          alert("Não há data e horário da remoção para imprimir a ficha.");
+          alert("Não há data e horário da retirada para imprimir o comprovante.");
           return;
         }
-        const host = document.createElement("div");
-        host.setAttribute("aria-hidden", "true");
-        host.style.cssText =
-          "position:fixed;left:-12000px;top:0;width:420px;background:#ffffff;z-index:-1;pointer-events:none;";
-        const capture = document.createElement("div");
-        capture.className = "vif-capture";
-        capture.innerHTML = await vehicleIdFichaTipo1InnerHtml(vehicle);
-        host.appendChild(capture);
-        document.body.appendChild(host);
-        try {
-          await Promise.all(
-            [...host.querySelectorAll("img")].map(
-              (img) =>
-                new Promise((resolve) => {
-                  if (img.complete) {
-                    resolve();
-                    return;
-                  }
-                  img.addEventListener("load", () => resolve(), { once: true });
-                  img.addEventListener("error", () => resolve(), { once: true });
-                })
-            )
-          );
-          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-          const h2c = await loadHtml2Canvas();
-          const canvas = await h2c(capture, {
-            backgroundColor: "#ffffff",
-            scale: 2,
-            useCORS: true,
-            allowTaint: true,
-            logging: false,
-            width: capture.scrollWidth,
-            height: capture.scrollHeight,
-            windowWidth: capture.scrollWidth,
-            windowHeight: capture.scrollHeight,
-          });
-          const img = canvas.toDataURL("image/jpeg", 0.92);
-          const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8" /><title>Ficha 1 — ${escapeHtml(
-            vehicle.placa || "remoção"
-          )}</title><style>
+        const ficha = { ...vehicle, status: "REMOVIDO", data_saida: saidaIso };
+        const responsavel = await nomeResponsavelRemocao(ficha.id, responsavelInformado);
+        const modelo = [ficha.marca, ficha.modelo].filter(Boolean).join(" ") || "—";
+        const placa = String(ficha.placa || "—").trim().toUpperCase();
+        const origem = new URL(window.location.href);
+        const logo = new URL("/assets/ampliguard-logo-official.png?v=20261109qr1", origem).href;
+        const logoFallback = new URL("/assets/ampliguard-marca.png?v=20260917logo2", origem).href;
+        const escritorio = typeof vehicleAdvocacyOfficeNome === "function" ? vehicleAdvocacyOfficeNome(ficha) : "";
+        const financeira = typeof partnerNomeById === "function" ? partnerNomeById(ficha.financeira_id) : "";
+        const origemPairs = window.fichaTipo2Origem
+          ? window.fichaTipo2Origem.origemRows({
+              localizadorNome:
+                typeof rppNomeById === "function" ? rppNomeById(ficha.localizador_id) : partnerNomeById(ficha.localizador_id),
+              quem_trouxe: ficha.quem_trouxe,
+              patioNome: typeof partnerNomeById === "function" ? partnerNomeById(ficha.patio_parceiro_id) : "",
+              escritorioNome: escritorio,
+              financeiraNome: financeira,
+            })
+          : [];
+        const chaveKey = normalizeChaveCondicao(ficha.chave_condicao);
+        const chaveMap = {
+          C_CHAVE: { emoji: "🟢", label: "C/CHAVE", cls: "is-c-chave" },
+          S_CHAVE: { emoji: "🟡", label: "S/CHAVE", cls: "is-s-chave" },
+          TRANCADO: { emoji: "🔴", label: "TRANCADO", cls: "is-trancado" },
+        };
+        const chaveInfo = chaveMap[chaveKey];
+        const chaveHtml = chaveInfo
+          ? `<span class="chave-condicao-chip vif-chave-chip ${chaveInfo.cls}">${chaveInfo.emoji} ${chaveInfo.label}</span>`
+          : "—";
+        const printApi = window.fichaTipo2Print;
+        const sheetWidth = printApi && typeof printApi.printWidthPx === "function" ? printApi.printWidthPx() : 734;
+        const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8" /><title>Comprovante de retirada — ${escapeHtml(
+          placa
+        )}</title>
+          <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap" />
+          <link rel="stylesheet" href="${new URL("/vehicle-plate-ui.css?v=20261112plate12", origem).href}" />
+          <link rel="stylesheet" href="${new URL("/vehicle-id-ficha.css?v=20261126ficha2", origem).href}" />
+          <style>
             @page { size: A4 portrait; margin: 8mm; }
             html, body { margin: 0; padding: 0; background: #fff; }
-            .folha { width: 194mm; height: 281mm; display: flex; flex-direction: column; overflow: hidden; page-break-inside: avoid; break-inside: avoid; }
-            .folha img { display: block; width: 100%; height: auto; max-height: 198mm; object-fit: contain; object-position: top center; flex: 1 1 auto; }
-            .vrp-rodape { flex: 0 0 auto; margin-top: 4mm; font-family: Arial, Helvetica, sans-serif; font-size: 12pt; line-height: 1.45; color: #111; }
-            .vrp-rodape p { margin: 0 0 2.5mm; }
-          </style></head><body><div class="folha">
-            <img alt="Ficha 1" src="${img}" />
-            <div class="vrp-rodape">
-              <p><strong>Data da remoção:</strong> ${escapeHtml(stamp.data)}</p>
-              <p><strong>Horário da remoção:</strong> ${escapeHtml(stamp.hora)}</p>
-              <p><strong>Responsável pela remoção:</strong> __________________________________</p>
-              <p><strong>CPF:</strong> __________________________________</p>
-              <p><strong>Assinatura do responsável pela remoção:</strong></p>
-              <p>________________________________________________________</p>
+            body { font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif; }
+            .folha { width: ${sheetWidth}px; margin: 0 auto; }
+            .vif-capture { border-radius: 0; }
+            .vrp-assinatura { margin-top: 14px; }
+            .vrp-mao { margin: 14px 0 0; font-size: 13px; color: #14221c; }
+            .vrp-mao span { color: #4d6a5c; font-weight: 600; margin-right: 8px; }
+            .vrp-mao-titulo { margin-top: 18px; font-weight: 700; }
+            .vrp-mao-linha { margin-top: 18px; letter-spacing: 0.04em; }
+          </style>
+        </head><body><div class="folha"><div class="vif-capture vif-capture--tipo2">
+          <img src="${logo}" alt="AMPLIGUARD" class="vif-logo" onerror="this.onerror=null;this.src='${logoFallback}'" />
+          <p class="vif-kicker">Comprovante de retirada</p>
+          <div class="vif-plate-visual">${plateVisualHtml(ficha.placa, "lg")}</div>
+          <p class="vif-model">${escapeHtml(modelo)}</p>
+          <dl class="vif-meta">
+            ${vifMetaRow("Marca / modelo", modelo)}
+            ${vifMetaRow("Cor", ficha.cor || "—")}
+            ${origemPairs.map((row) => vifMetaRow(row[0], row[1])).join("")}
+            ${vifMetaRow("Entrada no pátio", formatDateTime(ficha.data_entrada) || "—")}
+            ${vifMetaRow("Saída do pátio", formatDateTime(saidaIso) || "—")}
+          </dl>
+          <section class="vif-status-row">
+            <div>
+              <h2>Status do veículo</h2>
+              <p class="vif-status-value">${escapeHtml(patioConsultaSituacaoLabel(ficha))}</p>
             </div>
-          </div></body></html>`;
-          const iframe = document.createElement("iframe");
-          iframe.setAttribute("title", "Impressão da ficha de remoção");
-          iframe.setAttribute("aria-hidden", "true");
-          iframe.style.cssText =
-            "position:fixed;left:-9999px;top:0;width:900px;height:1200px;border:0;opacity:0;pointer-events:none;z-index:-1;overflow:hidden;";
-          document.body.appendChild(iframe);
+            <div>
+              <h2>Condição da chave</h2>
+              <p class="vif-chave-wrap">${chaveHtml}</p>
+            </div>
+          </section>
+          <section class="vif-finance vif-finance--destaque">
+            <h2>Permanência no pátio</h2>
+            <dl class="vif-meta">
+              ${vifMetaRow("Quantidade de dias", String(calcDays(ficha)))}
+              ${vifMetaRow("Quantidade de horas", String(calcHours(ficha)))}
+            </dl>
+          </section>
+          <section class="vrp-assinatura">
+            <dl class="vif-meta">${vifMetaRow("Responsável pela remoção", responsavel)}</dl>
+            <p class="vrp-mao"><span>CPF:</span> ______________________________________</p>
+            <p class="vrp-mao vrp-mao-titulo">Assinatura do responsável pela remoção:</p>
+            <p class="vrp-mao vrp-mao-linha">________________________________________________</p>
+          </section>
+          <p class="vif-foot">AMPLIGUARD</p>
+        </div></div></body></html>`;
+        const iframe = document.createElement("iframe");
+        iframe.setAttribute("title", "Comprovante de retirada");
+        iframe.setAttribute("aria-hidden", "true");
+        iframe.style.cssText =
+          "position:fixed;left:-9999px;top:0;width:900px;height:1200px;border:0;opacity:0;pointer-events:none;z-index:-1;overflow:hidden;";
+        document.body.appendChild(iframe);
+        try {
           const win = iframe.contentWindow;
           if (!win) {
-            iframe.remove();
             alert("Não foi possível preparar a impressão neste navegador.");
             return;
           }
           win.document.open();
           win.document.write(html);
           win.document.close();
-          const impresso = win.document.querySelector("img");
-          await new Promise((resolve) => {
-            if (!impresso || impresso.complete) {
-              resolve();
-              return;
-            }
-            impresso.addEventListener("load", () => resolve(), { once: true });
-            impresso.addEventListener("error", () => resolve(), { once: true });
-          });
+          await Promise.all(
+            [...win.document.querySelectorAll('link[rel="stylesheet"], img')].map(
+              (el) =>
+                new Promise((resolve) => {
+                  if (el.tagName === "IMG" && el.complete) {
+                    resolve();
+                    return;
+                  }
+                  if (el.tagName === "LINK" && el.sheet) {
+                    resolve();
+                    return;
+                  }
+                  el.addEventListener("load", () => resolve(), { once: true });
+                  el.addEventListener("error", () => resolve(), { once: true });
+                })
+            )
+          );
+          const cap = win.document.querySelector(".vif-capture");
+          const pageH = printApi && typeof printApi.pageContentPx === "function" ? printApi.pageContentPx() : 1063;
+          if (cap && cap.scrollHeight > pageH) {
+            const fit = pageH / cap.scrollHeight;
+            cap.style.zoom = String(Math.max(fit, 0.72));
+          }
           win.focus();
           win.print();
+        } catch (e) {
+          console.error(e);
+          alert("Não foi possível abrir a impressão do comprovante de retirada.");
+        } finally {
           setTimeout(() => {
             try {
               iframe.remove();
@@ -27460,11 +27536,6 @@
               /* ignore */
             }
           }, 800);
-        } catch (e) {
-          console.error(e);
-          alert("Não foi possível abrir a impressão da Ficha 1.");
-        } finally {
-          host.remove();
         }
       }
 
@@ -34062,7 +34133,7 @@ ${body}
             await refreshFichaIfOpen(id);
             fichaModal.classList.add("hidden");
             delete fichaModal.dataset.openVehicleId;
-            await printFicha1NaRemocao({ ...liveVehicle, status: "REMOVIDO", data_saida: dataSaida }, dataSaida);
+            await printFicha1NaRemocao({ ...liveVehicle, status: "REMOVIDO", data_saida: dataSaida }, dataSaida, responsavel);
             if (!pistaFinanceOk) {
               alert(
                 `A saída foi registrada, mas o lançamento financeiro não foi concluído:\n\n${pistaFinanceWarning || "Não foi possível criar o título da liberação."}`
@@ -34203,7 +34274,7 @@ ${body}
           }
           }
           updateDashboard();
-          await printFicha1NaRemocao({ ...liveVehicle, status: "REMOVIDO", data_saida: dataSaida }, dataSaida);
+          await printFicha1NaRemocao({ ...liveVehicle, status: "REMOVIDO", data_saida: dataSaida }, dataSaida, responsavel);
           if (!vrpFinanceOk) {
             alert(
               `A saída foi registrada, mas o lançamento financeiro não foi concluído:\n\n${financeWarning || "Não foi possível criar o título da liberação."}`
