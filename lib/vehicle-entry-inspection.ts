@@ -140,15 +140,20 @@ export async function resolveInspectorDisplayName(
 ): Promise<string> {
   const { data } = await admin.auth.admin.getUserById(userId);
   const meta = data?.user?.user_metadata || {};
+  const fromUsername = String(meta.username || "").trim();
+  if (fromUsername) return fromUsername;
   const fromMeta =
     (meta.full_name as string) ||
     (meta.name as string) ||
     (meta.display_name as string) ||
     "";
-  if (fromMeta.trim()) return fromMeta.trim();
+  if (fromMeta.trim()) {
+    const name = fromMeta.trim();
+    return name.includes("@") ? name.split("@")[0] : name;
+  }
   const email = data?.user?.email || "";
   if (email.includes("@")) return email.split("@")[0];
-  return "Utilizador";
+  return "Usuário";
 }
 
 /** @deprecated Use getChecklistKeysForVariant */
