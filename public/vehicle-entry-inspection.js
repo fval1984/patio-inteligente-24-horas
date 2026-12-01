@@ -46,6 +46,10 @@
     return getVariantConfig(draft?.inspectionVariant || "LEVE");
   }
 
+  function isLaudoDraft(draft) {
+    return String(draft?.inspectionVariant || "").toUpperCase() === "LAUDO";
+  }
+
   const DAMAGE_TYPES = [
     "Arranhão",
     "Risco",
@@ -1499,6 +1503,49 @@
       return;
     }
 
+    const toggleBtn = hit.closest?.("[data-laudo-toggle][data-extra-key]");
+    if (toggleBtn && root.contains(toggleBtn)) {
+      evt.preventDefault();
+      const extraKey = toggleBtn.getAttribute("data-extra-key");
+      if (extraKey) {
+        if (!draft.formExtras) draft.formExtras = {};
+        const on = draft.formExtras[extraKey] === "1";
+        draft.formExtras[extraKey] = on ? "" : "1";
+        toggleBtn.classList.toggle("active", !on);
+        toggleBtn.setAttribute("aria-pressed", !on ? "true" : "false");
+        toggleBtn.textContent = `${!on ? "☑" : "☐"} ${toggleBtn.textContent.replace(/^[☑☐]\s*/, "")}`;
+        if (_session?.vehicle?.id) persistDraftToStorage(_session.vehicle.id, draft);
+      }
+      return;
+    }
+
+    if (hit.closest?.("#veiSaveDraftBtn")) {
+      evt.preventDefault();
+      syncClassificationsFromDom(root, draft);
+      saveLaudoProgress(root, draft, ctx);
+      return;
+    }
+
+    if (isLaudoDraft(draft) && (hit.closest?.("#veiPrintBtn") || hit.closest?.("#veiPdfBtn"))) {
+      evt.preventDefault();
+      syncClassificationsFromDom(root, draft);
+      const inspection = {
+        inspection_number: _session?.draftInspectionNumber || _session?.editingInspectionNumber || "",
+        inspection_variant: "LAUDO",
+        status: _session?.editingInspectionId ? "CONCLUIDA" : "EM_ANDAMENTO",
+        form_extras: draft.formExtras,
+      };
+      const detail = { inspection, items: buildInspectionItemsPayload(draft), damages: [], photos: [] };
+      mountHiddenPrintDocument(_session.vehicle, ctx, inspection, detail);
+      const docMod = global.vehicleEntryInspectionDocument;
+      if (hit.closest("#veiPdfBtn")) downloadPdf(ctx, _session.vehicle, inspection, detail);
+      else if (docMod?.printDocument) {
+        const printed = document.getElementById("veiPrintDocument");
+        docMod.printDocument(printed, inspection);
+      }
+      return;
+    }
+
     const choiceBtn = hit.closest?.(".vei-choice-btn[data-extra-key]");
     if (choiceBtn && root.contains(choiceBtn)) {
       evt.preventDefault();
@@ -1513,6 +1560,10 @@
           const on = btn.getAttribute("data-choice") === value;
           btn.classList.toggle("active", on);
           btn.setAttribute("aria-pressed", on ? "true" : "false");
+          if (btn.classList.contains("vei-laudo-tick")) {
+            const label = String(btn.textContent || "").replace(/^[☑☐]\s*/, "");
+            btn.textContent = `${on ? "☑" : "☐"}${label ? " " + label : ""}`;
+          }
         });
         root.querySelectorAll(`[data-text-when-for="${extraKey}"]`).forEach((el) => {
           const when = el.getAttribute("data-text-when-value");
@@ -1545,7 +1596,7 @@
         draft.classifications[itemKey] = cls;
         paintClassificationRow(classBtn.closest(".vei-item"), cls);
         updateChecklistProgressChrome(root, draft);
-        if (prev === "DANIFICADO" || cls === "DANIFICADO") {
+        if ((prev === "DANIFICADO" || cls === "DANIFICADO") && !isLaudoDraft(draft)) {
           refreshDamagePhotosHost(root, draft, ctx);
           refreshCurrentEditUI(root, draft, ctx);
         }
@@ -2309,6 +2360,11 @@
 
   function buildPrintDocumentRoot(vehicle, ctx, inspection, detail) {
     const draft = detailToDraft(detail);
+    if (isLaudoDraft(draft)) {
+      const host = document.createElement("div");
+      host.innerHTML = laudoSheetHtml(draft, true, true);
+      return host.querySelector("#veiPrintDocument") || host.querySelector(".vei-print-root") || host.firstElementChild;
+    }
     const docMod = global.vehicleEntryInspectionDocument;
     if (!docMod?.buildPrintHtml) return null;
     const host = document.createElement("div");
@@ -2494,7 +2550,21 @@
     if (stepperHost) stepperHost.innerHTML = renderCardStepper(draft);
   }
 
+  function laudoSheetHtml(draft, readOnly, forPrint) {
+    const mod = global.vehicleEntryInspectionLaudo;
+    if (!mod?.renderSheet) return `<p class="notice">Formulário do laudo indisponível. Atualize a página.</p>`;
+    if (!draft.formExtras) draft.formExtras = {};
+    draft.formExtras.laudo_modelo = "ampliado";
+    draft.inspectionVariant = "LAUDO";
+    return mod.renderSheet(draft, {
+      readOnly,
+      forPrint: !!forPrint,
+      finalizeLabel: typeof finalizeButtonLabel === "function" ? finalizeButtonLabel() : "Finalizar vistoria",
+    });
+  }
+
   function buildEditHtml(vehicle, ctx, draft) {
+    if (isLaudoDraft(draft)) return laudoSheetHtml(draft, false);
     return (
       buildChecklistViewHtml(draft, false, {
         showLegend: false,
@@ -2513,6 +2583,7 @@
   }
 
   function buildEditDocumentHtml(vehicle, ctx, inspection, detail, draft) {
+    if (isLaudoDraft(draft)) return laudoSheetHtml(draft, false);
     return (
       buildChecklistViewHtml(draft, false, {
         showLegend: false,
@@ -2584,6 +2655,19 @@
 
   function buildReadonlyHtml(vehicle, ctx, inspection, detail) {
     const draft = detailToDraft(detail);
+    if (isLaudoDraft(draft)) {
+      const deleteBtn = canDeleteCompletedInspection(ctx)
+        ? '<button type="button" class="secondary vei-delete-btn" id="veiDeleteBtn">Apagar vistoria</button>'
+        : "";
+      return (
+        laudoSheetHtml(draft, true) +
+        '<div class="vei-actions vei-actions-sticky vei-no-print vei-view-actions">' +
+        '<button type="button" class="secondary" id="veiPrintBtn">Imprimir</button>' +
+        '<button type="button" class="secondary" id="veiPdfBtn">Baixar PDF</button>' +
+        deleteBtn +
+        "</div>"
+      );
+    }
     const deleteBtn = canDeleteCompletedInspection(ctx)
       ? '<button type="button" class="secondary vei-delete-btn" id="veiDeleteBtn">Apagar vistoria</button>'
       : "";
@@ -2619,7 +2703,8 @@
       s === "DANIFICADO" ||
       s === "SEM_TESTE" ||
       s === "INEXISTENTE" ||
-      s === "SEM_ACESSO_TRANCADO"
+      s === "SEM_ACESSO_TRANCADO" ||
+      s === "AUSENTE"
     ) {
       return s;
     }
@@ -2642,7 +2727,8 @@
 
   function inferVariantFromDetail(inspection, items, formExtras) {
     const stored = String(inspection?.inspection_variant || "").trim().toUpperCase();
-    if (stored === "LEVE" || stored === "PESADOS" || stored === "TRATORES" || stored === "MOTOS") return stored;
+    if (stored === "LEVE" || stored === "PESADOS" || stored === "TRATORES" || stored === "MOTOS" || stored === "LAUDO") return stored;
+    if (String(parseFormExtras(formExtras).laudo_modelo || "") === "ampliado") return "LAUDO";
     const keys = new Set();
     (items || []).forEach((it) => {
       const key = canonicalItemKey(it?.item_key);
@@ -2661,6 +2747,7 @@
       if (key) keys.add(key);
     });
     const list = Array.from(keys);
+    if (list.some((k) => String(k).startsWith("laudo_"))) return "LAUDO";
     if (list.some((k) => String(k).startsWith("moto_"))) return "MOTOS";
     if (list.some((k) => String(k).startsWith("trat_"))) return "TRATORES";
     if (list.some((k) => String(k).startsWith("eixo_") || String(k).startsWith("car_"))) return "PESADOS";
@@ -3148,8 +3235,62 @@
     }
   }
 
+  async function saveLaudoProgress(root, draft, ctx) {
+    syncClassificationsFromDom(root, draft);
+    if (!draft.formExtras) draft.formExtras = {};
+    draft.formExtras.laudo_modelo = "ampliado";
+    draft.generalNotes = draft.formExtras.laudo_obs || "";
+    const btn = root.querySelector("#veiSaveDraftBtn");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Salvando…";
+    }
+    try {
+      const session = await ctx.getAccessToken();
+      if (!session) {
+        alert("Sessão expirada. Entre novamente.");
+        return;
+      }
+      const items = buildInspectionItemsPayload(draft).filter((it) => it.classification);
+      const res = await fetch("/api/vehicles/save-entry-inspection", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session}` },
+        body: JSON.stringify({
+          access_token: session,
+          inspector_token: readInspectorIdentity(_session?.vehicle?.id)?.inspectorToken || "",
+          vehicle_id: _session.vehicle.id,
+          form_extras: draft.formExtras,
+          general_notes: draft.generalNotes,
+          items,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.ok) {
+        alert(json.error || "Não foi possível salvar a vistoria.");
+        return;
+      }
+      _session.draftInspectionId = json.inspection_id;
+      _session.draftInspectionNumber = json.inspection_number;
+      if (_session.vehicle?.id) persistDraftToStorage(_session.vehicle.id, draft);
+      alert(`Vistoria salva. Você pode continuar depois.\nResponsável: ${json.inspector_name || "—"}`);
+    } catch (e) {
+      console.error(e);
+      alert("Não foi possível salvar a vistoria.");
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "Salvar";
+      }
+    }
+  }
+
   async function finalizeInspection(root, draft, ctx) {
     syncClassificationsFromDom(root, draft);
+    if (isLaudoDraft(draft)) {
+      if (!draft.formExtras) draft.formExtras = {};
+      draft.formExtras.laudo_modelo = "ampliado";
+      draft.generalNotes = draft.formExtras.laudo_obs || "";
+    }
     const miss = missingItems(draft);
     if (miss.length) {
       scrollToFirstMissingItem(root, draft);
@@ -3396,11 +3537,20 @@
     const variant = opts?.variant || "LEVE";
     const saved = loadDraftFromStorage(vehicle.id);
     const draft =
-      saved && (saved.inspectionVariant || "LEVE") === variant
-        ? saved
-        : emptyDraftForVariant(variant);
+      opts?.draft ||
+      (saved && (saved.inspectionVariant || "LEVE") === variant ? saved : emptyDraftForVariant(variant));
     draft.inspectionVariant = variant;
-    _session = { vehicle, mode: "edit", draft, retroactive, ctx, allCardsVisible: true, editLayout: "checklist" };
+    _session = {
+      vehicle,
+      mode: "edit",
+      draft,
+      retroactive,
+      ctx,
+      allCardsVisible: true,
+      editLayout: "checklist",
+      draftInspectionId: opts?.draftInspectionId || null,
+      draftInspectionNumber: opts?.draftInspectionNumber || null,
+    };
     const modal = _modalEl;
     modal.classList.remove("hidden");
     const cfg = draftCfg(draft);
@@ -3537,7 +3687,53 @@
     }
     if (!(await ensureInspectorForStart(ctx, vehicle))) return;
     const retroactive = String(vehicle.status || "").toUpperCase() !== "AGUARDANDO_VISTORIA";
-    openVariantPicker(vehicle, ctx, { retroactive });
+    await openLaudoEditor(vehicle, ctx, { retroactive });
+  }
+
+  async function openLaudoEditor(vehicle, ctx, opts) {
+    let serverDraft = null;
+    let draftInspectionId = null;
+    let draftInspectionNumber = null;
+    try {
+      const session = await ctx.getAccessToken();
+      if (session) {
+        const res = await fetch("/api/vehicles/entry-inspection-detail", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${session}` },
+          body: JSON.stringify({ access_token: session, vehicle_id: vehicle.id, draft: true }),
+        });
+        if (res.ok) {
+          const json = await res.json();
+          if (json?.inspection && String(json.inspection.status || "").toUpperCase() === "EM_ANDAMENTO") {
+            serverDraft = detailToDraft({
+              inspection: json.inspection,
+              items: json.items || [],
+              damages: json.damages || [],
+              photos: json.photos || [],
+            });
+            draftInspectionId = json.inspection.id;
+            draftInspectionNumber = json.inspection.inspection_number;
+          }
+        }
+      }
+    } catch (e) {
+      console.warn("vei draft", e);
+    }
+    const local = loadDraftFromStorage(vehicle.id);
+    const draft =
+      local && String(local.inspectionVariant || "") === "LAUDO"
+        ? local
+        : serverDraft || emptyDraftForVariant("LAUDO");
+    draft.inspectionVariant = "LAUDO";
+    if (!draft.formExtras) draft.formExtras = {};
+    draft.formExtras.laudo_modelo = "ampliado";
+    openEditModal(vehicle, ctx, {
+      ...opts,
+      variant: "LAUDO",
+      draft,
+      draftInspectionId,
+      draftInspectionNumber,
+    });
   }
 
   async function resumeActiveEdit(ctx, vehicles) {
