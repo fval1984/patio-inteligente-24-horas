@@ -8093,7 +8093,6 @@
                 <span class="dashboard-system-btn__title">Financeiro</span>
               </button>
               <div class="ag-nav-sub" id="agNavFinanceSub">
-                <button type="button" class="ag-nav-subbtn" data-ag-go="fin:entradas">Entradas</button>
                 <button type="button" class="ag-nav-subbtn" data-ag-go="fin:saidas">Saídas</button>
                 <button type="button" class="ag-nav-subbtn" data-ag-go="fin:caixa">Caixa</button>
               </div>
@@ -8110,7 +8109,7 @@
                 <button type="button" class="ag-nav-subbtn" data-ag-go="parceiros:patios">Pátio</button>
                 <button type="button" class="ag-nav-subbtn" data-ag-go="parceiros:localizadores">Localizador</button>
                 <button type="button" class="ag-nav-subbtn" data-ag-go="parceiros:reboque">Reboque e Transporte</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="parceiros:cadernetas">Caderneta</button>
+                <button type="button" class="ag-nav-subbtn" data-ag-go="parceiros:cadernetas">Cadernetas</button>
               </div>
             </div>
             <div class="ag-nav-group" data-nav-module="lista">
@@ -8844,7 +8843,7 @@
             <button type="button" data-subview="patios">Pátio</button>
             <button type="button" data-subview="localizadores">Localizador</button>
             <button type="button" data-subview="reboque">Reboque e Transporte</button>
-            <button type="button" data-subview="cadernetas">Caderneta</button>
+            <button type="button" data-subview="cadernetas">Cadernetas</button>
           </div>
           <div class="partner-subview hidden" data-subview="cadernetas">
             <div id="parceiroCadernetaRoot">
@@ -10816,6 +10815,9 @@
               <label for="receberBaixaValorRecebido">Valor recebido (R$)</label>
               <input id="receberBaixaValorRecebido" type="number" step="0.01" min="0" required />
             </div>
+            <div class="full">
+              <label for="receberBaixaParcial"><input id="receberBaixaParcial" type="checkbox" /> Pagamento parcial — o saldo continua na caderneta</label>
+            </div>
             <div>
               <label for="receberBaixaData">Data de recebimento</label>
               <input id="receberBaixaData" type="date" required title="Permite data anterior (lançamento retroativo no caixa)" />
@@ -11451,7 +11453,8 @@
     <script src="/vendor/supabase.umd.js"></script>
     <script src="/finance-persist-audit.js?v=20260605persist"></script>
     <script src="/finance-restore-settled-plan.js?v=20260818restore7"></script>
-    <script src="/finance-module.js?v=20261124acerto1"></script>
+    <script src="/caderneta-situacao.js?v=20261201cad1"></script>
+    <script src="/finance-module.js?v=20261201cad1"></script>
     <script src="/acerto-parcial.js?v=20261124acerto1"></script>
     <script src="/finance-notas-transporte.js?v=20261111nt1"></script>
     <script src="/payment-receipt.js?v=20261005recibo10"></script>
@@ -11464,7 +11467,7 @@
     <script src="/finance-pix-ui.js?v=20261112pix1"></script>
     <script src="/patio-dashboard.js?v=20260715gestor"></script>
     <script src="/operational-metrics-service.js?v=20260727opsdash"></script>
-    <script src="/operational-dashboard-ui.js?v=20261117fin3"></script>
+    <script src="/operational-dashboard-ui.js?v=20261201cad1"></script>
     <script src="/partners-dashboard.js?v=20260605partners601"></script>
     <script src="/financial-partner-metrics-service.js?v=20260727fpdash"></script>
     <script src="/financial-partner-dashboard-ui.js?v=20260902contrast1"></script>
@@ -11474,7 +11477,7 @@
     <script src="/reboque-transporte-service.js?v=20261021reboque1"></script>
     <script src="/reboque-transporte-ui.js?v=20261126nfreb1"></script>
     <script src="/dashboard-metrics-service.js?v=20261112dash4"></script>
-    <script src="/amplipatio-dashboard.js?v=20261123dash1"></script>
+    <script src="/amplipatio-dashboard.js?v=20261201cad1"></script>
     <script src="/recibo-documento.js?v=20261023recibo6"></script>
     <script src="/vehicle-entry-inspection-checklist.js?v=20261130laudo1"></script>
     <script src="/vehicle-entry-inspection-laudo.js?v=20261130laudo1"></script>
@@ -11502,7 +11505,7 @@
     <script src="/periodo-filtro.js?v=20261123periodo1"></script>
     <script src="/vinculo-filtros.js?v=20261124per1"></script>
     <script src="/liberacao-financeiro.js?v=20261126entradas1"></script>
-    <script src="/caixa-operacional.js?v=20261126entradas1"></script>
+    <script src="/caixa-operacional.js?v=20261201cad1"></script>
     <script src="/parceiro-caderneta.js?v=20261117cad1"></script>
     <script src="/patio-extrato-service.js?v=20261105resumo2"></script>
     <script src="/patio-extrato-ui.js?v=20261124placa1"></script>
@@ -12653,6 +12656,11 @@
           openPatioSubview(go.slice(6));
         } else if (go.indexOf("fin:") === 0) {
           const vista = go.slice(4);
+          if (vista === "entradas" || vista === "receber") {
+            openPartnerSubview("cadernetas");
+            syncAgSideNav();
+            return;
+          }
           openMainView("financeiro");
           if (window.caixaOperacional && typeof window.caixaOperacional.captura === "function") {
             window.caixaOperacional.captura(vista);
@@ -15632,11 +15640,14 @@
         if (!r?.vehicle_id || receivableFinanceStatus(r) === "PAGO") return false;
         const endYmd = toPeriodYmd(r.period_end) || toLocalYmd(r.period_end);
         if (!endYmd) return false;
-        return (state.receivables || []).some((other) => {
+          return (state.receivables || []).some((other) => {
           if (!other || String(other.id) === String(r.id)) return false;
           if (String(other.vehicle_id) !== String(r.vehicle_id)) return false;
           const otherEnd = toPeriodYmd(other.period_end) || toLocalYmd(other.period_end);
           if (otherEnd !== endYmd) return false;
+          const nomeA = String(r.cobranca_destinatario_nome || "").trim().toLowerCase();
+          const nomeB = String(other.cobranca_destinatario_nome || "").trim().toLowerCase();
+          if (nomeA && nomeB && nomeA !== nomeB) return false;
           return receivableFluxoFinanceiroQuitado(other) || receivableFinanceStatus(other) === "PAGO";
         });
       }
@@ -15644,11 +15655,17 @@
       function vehicleFinanceiroQuitadoParaSaida(vehicle) {
         if (!vehicle?.id || !vehicle?.data_saida) return false;
         const exitYmd = toPeriodYmd(vehicle.data_saida) || toLocalYmd(vehicle.data_saida);
-        return (state.receivables || []).some((r) => {
+        const charges = (state.receivables || []).filter((r) => {
           if (String(r.vehicle_id) !== String(vehicle.id)) return false;
+          if (!(Number(r.valor || 0) > 0)) return false;
           const endYmd = toPeriodYmd(r.period_end) || toLocalYmd(r.period_end);
           if (exitYmd && endYmd && endYmd !== exitYmd) return false;
-          return receivableFluxoFinanceiroQuitado(r);
+          return true;
+        });
+        if (!charges.length) return false;
+        return charges.every((r) => {
+          if (window.cadernetaSituacao && window.cadernetaSituacao.saldo(r) <= 0.009) return true;
+          return receivableFluxoFinanceiroQuitado(r) || receivableFinanceStatus(r) === "PAGO";
         });
       }
 
@@ -19328,7 +19345,7 @@
         financeiras: "Entradas",
         em_patio: "Diárias",
         aguardando: "Aguardando faturamento",
-        receber: "Entradas",
+        receber: "Cadernetas",
         pagar: "Saídas",
         lancamentos: "Movimentações",
         relatorios: "Relatórios",
@@ -22321,6 +22338,40 @@
         return "VNP — Veículo no pátio";
       }
 
+      function patioConsultaFinanceiroHtml(v) {
+        const api = window.cadernetaSituacao;
+        const charges = api
+          ? api.doVeiculo(state.receivables || [], v?.id)
+          : (state.receivables || []).filter((r) => String(r.vehicle_id) === String(v?.id || ""));
+        const linhas = charges
+          .map((r) => {
+            const sit = api ? api.situacao(r) : String(r.status || "Em aberto");
+            const rpp =
+              String(r.cobranca_destinatario_nome || "").trim() ||
+              (typeof financeReceberRppNome === "function" ? financeReceberRppNome(r, v) : "") ||
+              v?.responsavel_financeiro_nome ||
+              "—";
+            const forma = api ? api.metaDe(r).forma_pagamento || api.metaDe(r).pagamento_liberacao || "—" : "—";
+            const venc = api ? api.vencimento(r) : "";
+            const recebidoEm = api && api.metaDe(r).data_pagamento ? formatDate(api.metaDe(r).data_pagamento) : "—";
+            return `<div style="margin:0 0 8px">
+              <p style="margin:0">RPP: <strong>${escapeHtml(rpp || "—")}</strong></p>
+              <p class="notice" style="margin:0">Valor final: ${escapeHtml(formatCurrency(api ? api.valorFaturado(r) + api.valorDesconto(r) : Number(r.valor || 0)))} · Descontos: ${escapeHtml(formatCurrency(api ? api.valorDesconto(r) : 0))}</p>
+              <p class="notice" style="margin:0">Forma: ${escapeHtml(String(forma))} · Vencimento: ${escapeHtml(venc ? formatDate(venc) : "—")}</p>
+              <p class="notice" style="margin:0">Recebido: ${escapeHtml(formatCurrency(api ? api.valorRecebido(r) : 0))} · Saldo: ${escapeHtml(formatCurrency(api ? api.saldo(r) : Number(r.valor || 0)))}</p>
+              <p class="notice" style="margin:0">Recebimento: ${escapeHtml(recebidoEm)} · Situação: <strong>${escapeHtml(sit)}</strong></p>
+              <button type="button" class="secondary" data-consulta-caderneta="${escapeHtml(String(r.id))}" data-consulta-vehicle="${escapeHtml(String(v.id))}">Caderneta do RPP</button>
+            </div>`;
+          })
+          .join("");
+        const saldoTotal = api ? api.saldoVeiculo(charges) : charges.reduce((s, r) => s + Number(r.valor || 0), 0);
+        return `<div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(15,61,46,.18)">
+          <p style="margin:0 0 6px"><strong>Situação Financeira</strong></p>
+          ${linhas || `<p class="notice" style="margin:0">Sem cobrança vinculada a este registro.</p>`}
+          ${charges.length > 1 ? `<p style="margin:6px 0 0">Saldo total do veículo: <strong>${escapeHtml(formatCurrency(saldoTotal))}</strong></p>` : ""}
+        </div>`;
+      }
+
       function renderPatioConsultaPlacaResult(opts = {}) {
         const host = document.getElementById("patioConsultaPlacaResult");
         if (!host) return;
@@ -22356,6 +22407,7 @@
               <p style="margin:0 0 6px"><strong>${escapeHtml([v.marca, v.modelo].filter(Boolean).join(" ") || "Veículo")}</strong></p>
               <p style="margin:0 0 4px">Situação atual: <strong>${escapeHtml(patioConsultaSituacaoLabel(v))}</strong></p>
               <p class="notice" style="margin:0">Entrada: ${escapeHtml(formatDateTime(v.data_entrada))}${v.data_saida ? ` • Saída: ${escapeHtml(formatDateTime(v.data_saida))}` : ""}</p>
+              ${patioConsultaFinanceiroHtml(v)}
               <div class="patio-consulta-actions">
                 <button type="button" class="secondary" data-consulta-open="${escapeHtml(String(v.id))}" data-consulta-dest="${dest}">${destLabel}</button>
                 <button type="button" class="secondary" data-consulta-ficha="${escapeHtml(String(v.id))}">Abrir registro</button>
@@ -22372,6 +22424,19 @@
             : "";
         host.innerHTML = cards + extra;
         bindPatioConsultaRegistrarBtn();
+        host.querySelectorAll("[data-consulta-caderneta]").forEach((btn) => {
+          btn.addEventListener("click", (event) => {
+            event.preventDefault();
+            const rec = (state.receivables || []).find((r) => String(r.id) === String(btn.getAttribute("data-consulta-caderneta")));
+            const vehicleId = btn.getAttribute("data-consulta-vehicle") || "";
+            if (!rec || typeof financeReceivableDevedorIdentity !== "function") return;
+            const ident = financeReceivableDevedorIdentity(rec);
+            openPartnerSubview("cadernetas");
+            if (typeof window.financeOpenReceberCaderneta === "function") {
+              window.financeOpenReceberCaderneta(ident.key, { vehicleId });
+            }
+          });
+        });
       }
 
       function bindPatioConsultaRegistrarBtn() {
@@ -23760,19 +23825,17 @@
         renderVehicles();
         updateDashboard();
         if (opts?.navegar === false) return { ok: true };
-        openMainView("financeiro");
-        if (typeof openFinanceSubview === "function") openFinanceSubview("receber", { skipRefresh: true });
-        else if (typeof setFinanceView === "function") setFinanceView("receber");
+        openPartnerSubview("cadernetas");
         const devedorBruto = vehicle ? vehicleRpfNome(vehicle) : "";
         const devedorLimpo = String(
           typeof financeStripFinmetaText === "function" ? financeStripFinmetaText(devedorBruto) : devedorBruto || ""
         ).trim();
         const devedor = devedorLimpo && devedorLimpo !== "—" && devedorLimpo !== "-" ? devedorLimpo : "";
-        const caderneta = devedor ? `na caderneta de ${devedor}` : "na caderneta do devedor";
+        const caderneta = devedor ? `na caderneta de ${devedor}` : "na caderneta do responsável";
         const baseMsg =
           promoteOpts.outcome === "duplicate"
-            ? `CDF gerado. Este ciclo já estava em Entradas, ${caderneta}. Nenhum registro duplicado foi criado.`
-            : `CDF gerado. O mesmo registro saiu de Aguardando Faturamento e entrou em Entradas, ${caderneta}.`;
+            ? `CDF gerado. Este ciclo já estava ${caderneta}. Nenhum registro duplicado foi criado.`
+            : `CDF gerado. O mesmo registro saiu de Aguardando Faturamento e entrou ${caderneta}. O Caixa só recebe quando o pagamento for confirmado.`;
         const aviso = closureWarning ? `${baseMsg}\n\nO fechamento do ciclo no pátio não foi atualizado: ${closureWarning}` : baseMsg;
         if (opts?.adiarAviso) return { ok: true, aviso };
         alert(aviso);
@@ -29443,7 +29506,7 @@
         let syncing = false;
         const origNum = () => Math.max(0, Number(origEl.value) || 0);
         descEl.addEventListener("input", () => {
-          if (syncing) return;
+          if (syncing || document.getElementById("receberBaixaParcial")?.checked) return;
           syncing = true;
           const o = origNum();
           let d = Math.max(0, Number(descEl.value) || 0);
@@ -29453,7 +29516,7 @@
           syncing = false;
         });
         recvEl.addEventListener("input", () => {
-          if (syncing) return;
+          if (syncing || document.getElementById("receberBaixaParcial")?.checked) return;
           syncing = true;
           const o = origNum();
           let r = Math.max(0, Number(recvEl.value) || 0);
@@ -29519,6 +29582,8 @@
         if (origEl) origEl.value = valorOriginal.toFixed(2);
         if (descEl) descEl.value = "0.00";
         if (recvEl) recvEl.value = valorOriginal.toFixed(2);
+        const parcialEl = document.getElementById("receberBaixaParcial");
+        if (parcialEl) parcialEl.checked = false;
         const dataEl = document.getElementById("receberBaixaData");
         const formaEl = document.getElementById("receberBaixaForma");
         const anexoEl = document.getElementById("receberBaixaAnexo");
@@ -30819,6 +30884,270 @@ ${body}
         reciboModal?.classList.remove("hidden");
       }
 
+      async function registrarRecebimentoCaderneta(itens, opts = {}) {
+        const quiet = !!opts.quiet;
+        const tell = (msg) => {
+          if (quiet) console.warn(msg);
+          else alert(msg);
+        };
+        const lista = (itens || []).filter((item) => item && item.receivableId);
+        if (!lista.length) return { ok: false, error: "Nenhum lançamento informado." };
+        if (!(await requireSupabaseSessionForWrite())) return { ok: false, error: "Sessão expirada." };
+        const api = window.cadernetaSituacao;
+        if (!api) return { ok: false, error: "Situação financeira indisponível." };
+        const dataMov = opts.dataMovimento || toLocalYmd(new Date().toISOString());
+        const forma = opts.formaPagamento || "PIX";
+        const uid = effectiveUserId();
+        const preparados = [];
+        for (const item of lista) {
+          const rec = (state.receivables || []).find((r) => String(r.id) === String(item.receivableId));
+          if (!rec) return { ok: false, error: "Lançamento não encontrado." };
+          const aplicado = api.aplicar(rec, { valor: Number(item.valor || 0), desconto: Number(item.desconto || 0) });
+          if (aplicado.recebido > aplicado.faturado - aplicado.desconto + 0.02) {
+            return { ok: false, error: "O recebimento passa do saldo." };
+          }
+          preparados.push({
+            rec,
+            aplicado,
+            valor: Math.round(Number(item.valor || 0) * 100) / 100,
+            desconto: Math.round(Number(item.desconto || 0) * 100) / 100,
+          });
+        }
+        const totalCaixa = Math.round(preparados.reduce((s, p) => s + p.valor, 0) * 100) / 100;
+        const placas = preparados.map((p) => {
+          const v = (state.vehicles || []).find((x) => String(x.id) === String(p.rec.vehicle_id));
+          return v?.placa || "avulso";
+        });
+        const visivel = opts.descricao || `Recebimento · ${placas.filter(Boolean).join(", ")}`;
+        try {
+          const rpc = await supabase.rpc("caderneta_registrar_recebimento", {
+            p_user_id: uid,
+            p_data: dataMov,
+            p_forma: forma,
+            p_origem: visivel,
+            p_itens: preparados.map((p) => ({
+              receivable_id: p.rec.id,
+              valor: p.valor,
+              desconto: p.desconto,
+            })),
+          });
+          const msg = String(rpc.error?.message || "");
+          if (!rpc.error) {
+            await Promise.all([
+              typeof loadReceivables === "function" ? loadReceivables() : Promise.resolve(),
+              typeof loadCash === "function" ? loadCash() : Promise.resolve(),
+              typeof loadVehicles === "function" ? loadVehicles() : Promise.resolve(),
+            ]);
+            if (typeof updateDashboard === "function") updateDashboard();
+            if (typeof renderFinance === "function") renderFinance();
+            return { ok: true, movimentoId: rpc.data || null };
+          }
+          if (!/function|schema cache|PGRST202|42883|does not exist|could not find/i.test(msg)) {
+            tell(msg || "Não foi possível registrar o recebimento.");
+            return { ok: false, error: msg };
+          }
+        } catch (e) {
+          const msg = String(e?.message || e);
+          if (!/function|schema cache|PGRST202|42883|does not exist/i.test(msg)) {
+            tell(msg);
+            return { ok: false, error: msg };
+          }
+        }
+        const anteriores = preparados.map((p) => ({
+          id: p.rec.id,
+          status: p.rec.status,
+          valor: p.rec.valor,
+          observacoes: p.rec.observacoes,
+          responsavel_pagamento: p.rec.responsavel_pagamento,
+        }));
+        for (const p of preparados) {
+          const patch = {
+            status: p.aplicado.status,
+            valor: p.aplicado.faturado,
+            ...receivableObservacoesPatchFields(p.rec, {
+              valor_faturado: p.aplicado.faturado,
+              valor_recebido: p.aplicado.recebido,
+              valor_desconto: p.aplicado.desconto,
+              forma_pagamento: forma,
+              ...(p.aplicado.status === "PAGO" ? { data_pagamento: dataMov } : {}),
+            }),
+          };
+          const { error } = await runSupabaseWrite(() =>
+            supabase.from("receivables").update(patch).eq("id", p.rec.id).eq("user_id", uid)
+          );
+          if (error) {
+            for (const antigo of anteriores) {
+              await supabase
+                .from("receivables")
+                .update({
+                  status: antigo.status,
+                  valor: antigo.valor,
+                  observacoes: antigo.observacoes,
+                  responsavel_pagamento: antigo.responsavel_pagamento,
+                })
+                .eq("id", antigo.id)
+                .eq("user_id", uid);
+            }
+            tell(error.message || "Não foi possível atualizar a caderneta.");
+            return { ok: false, error: error.message };
+          }
+        }
+        let movimentoId = null;
+        if (totalCaixa > 0) {
+          const descricao = financeMetaPack(
+            {
+              alocacoes: preparados.map((p) => ({
+                receivable_id: p.rec.id,
+                vehicle_id: p.rec.vehicle_id || null,
+                valor: p.valor,
+              })),
+              aprovado_caixa: true,
+              excluir_do_saldo: false,
+            },
+            `${visivel} [[aloc:${preparados.map((p) => p.rec.id).join(",")}]]`
+          );
+          const base = {
+            user_id: uid,
+            tipo_conta: "RECEBER",
+            conta_id: preparados.length === 1 ? preparados[0].rec.id : null,
+            valor: totalCaixa,
+            descricao,
+            data_movimento: dataMov,
+            forma_pagamento: forma,
+            aprovado_caixa: true,
+            excluir_do_saldo: false,
+          };
+          let cash = await runSupabaseWrite(() => supabase.from("cash_movements").insert(base).select("id").single());
+          if (cash.error) {
+            const lean = { ...base, conta_id: preparados[0].rec.id };
+            delete lean.aprovado_caixa;
+            delete lean.excluir_do_saldo;
+            cash = await runSupabaseWrite(() => supabase.from("cash_movements").insert(lean).select("id").single());
+          }
+          if (cash.error) {
+            for (const antigo of anteriores) {
+              await supabase
+                .from("receivables")
+                .update({
+                  status: antigo.status,
+                  valor: antigo.valor,
+                  observacoes: antigo.observacoes,
+                  responsavel_pagamento: antigo.responsavel_pagamento,
+                })
+                .eq("id", antigo.id)
+                .eq("user_id", uid);
+            }
+            tell(cash.error.message || "Não foi possível lançar no Caixa.");
+            return { ok: false, error: cash.error.message };
+          }
+          movimentoId = cash.data?.id || null;
+          if (movimentoId) {
+            await supabase.from("recebimento_alocacoes").insert(
+              preparados
+                .filter((p) => p.valor > 0)
+                .map((p) => ({
+                  user_id: uid,
+                  cash_movement_id: movimentoId,
+                  receivable_id: p.rec.id,
+                  vehicle_id: p.rec.vehicle_id || null,
+                  valor: p.valor,
+                }))
+            );
+          }
+        }
+        const veiculos = [...new Set(preparados.map((p) => p.rec.vehicle_id).filter(Boolean))];
+        for (const vehicleId of veiculos) {
+          const todos = (state.receivables || [])
+            .filter((r) => String(r.vehicle_id) === String(vehicleId))
+            .map((r) => {
+              const prep = preparados.find((p) => String(p.rec.id) === String(r.id));
+              if (!prep) return r;
+              return {
+                ...r,
+                status: prep.aplicado.status,
+                valor: prep.aplicado.faturado,
+                observacoes: receivablePackObservacoesMeta(r, {
+                  valor_faturado: prep.aplicado.faturado,
+                  valor_recebido: prep.aplicado.recebido,
+                  valor_desconto: prep.aplicado.desconto,
+                }),
+              };
+            });
+          const saldoTotal = api.saldoVeiculo(todos);
+          const algum = todos.some((r) => api.valorRecebido(r) > 0.009);
+          await supabase
+            .from("vehicles")
+            .update({ payment_status: saldoTotal <= 0.009 ? "PAGO" : algum ? "PARCIAL" : "EM_ABERTO" })
+            .eq("id", vehicleId)
+            .eq("user_id", uid);
+        }
+        await Promise.all([
+          typeof loadReceivables === "function" ? loadReceivables() : Promise.resolve(),
+          typeof loadCash === "function" ? loadCash() : Promise.resolve(),
+          typeof loadVehicles === "function" ? loadVehicles() : Promise.resolve(),
+        ]);
+        if (typeof updateDashboard === "function") updateDashboard();
+        if (typeof renderFinance === "function") renderFinance();
+        return { ok: true, movimentoId };
+      }
+      window.registrarRecebimentoCaderneta = registrarRecebimentoCaderneta;
+
+      async function estornarRecebimentoCaderneta(movimentoId) {
+        const uid = effectiveUserId();
+        if (!uid || !movimentoId) return { ok: false };
+        const rpc = await supabase.rpc("caderneta_estornar_recebimento", {
+          p_user_id: uid,
+          p_movimento_id: movimentoId,
+        });
+        const rpcMsg = String(rpc.error?.message || "");
+        if (!rpc.error) {
+          await Promise.all([
+            typeof loadReceivables === "function" ? loadReceivables() : Promise.resolve(),
+            typeof loadCash === "function" ? loadCash() : Promise.resolve(),
+            typeof loadVehicles === "function" ? loadVehicles() : Promise.resolve(),
+          ]);
+          return { ok: true };
+        }
+        if (!/function|schema cache|PGRST202|42883|does not exist|could not find/i.test(rpcMsg)) {
+          return { ok: false, error: rpcMsg || "Não foi possível estornar." };
+        }
+        const mov = (state.cash || []).find((m) => String(m.id) === String(movimentoId));
+        if (!mov) return { ok: false, error: "Movimento não encontrado." };
+        const meta = financeMetaUnpack(mov.descricao || "").meta || {};
+        const alocacoes = Array.isArray(meta.alocacoes) && meta.alocacoes.length
+          ? meta.alocacoes
+          : mov.conta_id
+            ? [{ receivable_id: mov.conta_id, valor: Number(mov.valor || 0) }]
+            : [];
+        const api = window.cadernetaSituacao;
+        for (const aloc of alocacoes) {
+          const rec = (state.receivables || []).find((r) => String(r.id) === String(aloc.receivable_id));
+          if (!rec || !api) continue;
+          const recebido = Math.max(0, api.round(api.valorRecebido(rec) - Number(aloc.valor || 0)));
+          const saldo = api.round(Math.max(0, api.valorFaturado(rec) - api.valorDesconto(rec) - recebido));
+          const patch = {
+            status: saldo <= 0.009 ? "PAGO" : "EM_ABERTO",
+            ...receivableObservacoesPatchFields(rec, {
+              valor_faturado: api.valorFaturado(rec),
+              valor_recebido: recebido,
+              valor_desconto: api.valorDesconto(rec),
+            }),
+          };
+          await runSupabaseWrite(() => supabase.from("receivables").update(patch).eq("id", rec.id).eq("user_id", uid));
+        }
+        const del = await runSupabaseWrite(() =>
+          supabase.from("cash_movements").delete().eq("id", movimentoId).eq("user_id", uid)
+        );
+        if (del.error) return { ok: false, error: del.error.message };
+        await Promise.all([
+          typeof loadReceivables === "function" ? loadReceivables() : Promise.resolve(),
+          typeof loadCash === "function" ? loadCash() : Promise.resolve(),
+          typeof loadVehicles === "function" ? loadVehicles() : Promise.resolve(),
+        ]);
+        return { ok: true };
+      }
+      window.estornarRecebimentoCaderneta = estornarRecebimentoCaderneta;
+
       async function finalizeReceivablePayment(receivableId, totalAtual, opts = {}) {
         const quiet = !!opts.quiet;
         const tell = (msg) => {
@@ -30856,8 +31185,27 @@ ${body}
         const formaPagamento = opts.formaPagamento || financeReceivableFormaPagamento(receivable);
         const vehicle = state.vehicles.find((v) => v.id === receivable.vehicle_id);
         const { meta: recMeta, text: recObsText } = financeMetaUnpack(financeReceivableMetaText(receivable));
+        const aplicado = window.cadernetaSituacao
+          ? window.cadernetaSituacao.aplicar(receivable, {
+              valor: Number(totalAtual || 0),
+              desconto: Number(opts.desconto || 0),
+            })
+          : null;
+        const statusGravar = aplicado ? aplicado.status : "PAGO";
+        const valorGravar = aplicado ? aplicado.faturado : totalAtual;
         const obsPacked = financeMetaPack(
-          { ...recMeta, data_pagamento: dataMov, forma_pagamento: formaPagamento },
+          {
+            ...recMeta,
+            forma_pagamento: formaPagamento,
+            ...(aplicado
+              ? {
+                  valor_faturado: aplicado.faturado,
+                  valor_recebido: aplicado.recebido,
+                  valor_desconto: aplicado.desconto,
+                  ...(aplicado.status === "PAGO" ? { data_pagamento: dataMov } : {}),
+                }
+              : { data_pagamento: dataMov }),
+          },
           opts.observacao ? `${recObsText ? recObsText + " — " : ""}${opts.observacao}` : recObsText
         );
         const runRecUpdate = (patch) =>
@@ -30865,8 +31213,8 @@ ${body}
             supabase.from("receivables").update(patch).eq("id", receivableId).eq("user_id", effectiveUserId())
           );
         let { error } = await runRecUpdate({
-          status: "PAGO",
-          valor: totalAtual,
+          status: statusGravar,
+          valor: valorGravar,
           financeiro_aprovado_contas_receber: true,
           responsavel_pagamento: obsPacked || receivable.responsavel_pagamento,
         });
@@ -30878,8 +31226,8 @@ ${body}
             financeiro_aprovado_contas_receber: true,
           });
           const { error: errFallback } = await runRecUpdate({
-            status: "PAGO",
-            valor: totalAtual,
+            status: statusGravar,
+            valor: valorGravar,
             ...obsFallback,
             responsavel_pagamento: obsPacked || receivable.responsavel_pagamento,
           });
@@ -30894,9 +31242,24 @@ ${body}
           return null;
         }
         if (receivable.vehicle_id) {
+          const irmaos = (state.receivables || []).filter(
+            (item) => String(item.vehicle_id) === String(receivable.vehicle_id) && String(item.id) !== String(receivable.id)
+          );
+          const este = { ...receivable, status: statusGravar, valor: valorGravar, observacoes: obsPacked };
+          const todos = irmaos.concat([este]);
+          const saldoTotal = window.cadernetaSituacao
+            ? window.cadernetaSituacao.saldoVeiculo(todos)
+            : statusGravar === "PAGO"
+              ? 0
+              : Number(valorGravar || 0);
+          const algumRecebido = window.cadernetaSituacao
+            ? todos.some((item) => window.cadernetaSituacao.valorRecebido(item) > 0.009)
+            : statusGravar === "PAGO";
           await supabase
             .from("vehicles")
-            .update({ payment_status: "PAGO" })
+            .update({
+              payment_status: saldoTotal <= 0.009 ? "PAGO" : algumRecebido ? "PARCIAL" : "EM_ABERTO",
+            })
             .eq("id", receivable.vehicle_id)
             .eq("user_id", effectiveUserId());
         }
@@ -30945,10 +31308,15 @@ ${body}
           console.warn("finance competency register payment", e?.message || e);
         }
         removeReceberTriagemId(receivableId);
-        await createNextRecorrenteReceivable(receivable);
+        if (statusGravar === "PAGO") await createNextRecorrenteReceivable(receivable);
         if (opts.skipReload) {
           const idx = state.receivables.findIndex((r) => r.id === receivableId);
-          const paidNow = { ...(idx >= 0 ? state.receivables[idx] : receivable), status: "PAGO", valor: totalAtual };
+          const paidNow = {
+            ...(idx >= 0 ? state.receivables[idx] : receivable),
+            status: statusGravar,
+            valor: valorGravar,
+            observacoes: obsPacked,
+          };
           if (idx >= 0) state.receivables[idx] = paidNow;
           return { receivable: paidNow, vehicle: vehicle || null, valor: totalAtual };
         }
@@ -30986,8 +31354,9 @@ ${body}
         if (typeof renderFinance === "function") renderFinance();
         const paidReceivable = state.receivables.find((r) => r.id === receivableId) || {
           ...receivable,
-          status: "PAGO",
-          valor: totalAtual,
+          status: statusGravar,
+          valor: valorGravar,
+          observacoes: obsPacked,
         };
         return {
           receivable: paidReceivable,
@@ -31140,10 +31509,12 @@ ${body}
       }
 
       function receivableCashMovementExists(receivableId) {
+        const id = String(receivableId || "");
         return (state.cash || []).some((m) => {
-          if (String(m.conta_id) !== String(receivableId)) return false;
           const t = String(m.tipo_conta || "").toUpperCase();
-          return t === "RECEBER" || t === "ENTRADA";
+          if (t !== "RECEBER" && t !== "ENTRADA") return false;
+          if (String(m.conta_id) === id) return true;
+          return id && String(m.descricao || "").includes(id);
         });
       }
 
