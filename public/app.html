@@ -7986,7 +7986,7 @@
     <link rel="stylesheet" href="/vehicle-plate-ui.css?v=20261112plate12" />
     <link rel="stylesheet" href="/ampliguard-ds.css?v=20261124placa1" />
     <link rel="stylesheet" href="/vehicle-labels.css?v=20261109qr2" />
-    <link rel="stylesheet" href="/vehicle-id-ficha.css?v=20261126ficha2" />
+    <link rel="stylesheet" href="/vehicle-id-ficha.css?v=20261201ficha3" />
     <link rel="stylesheet" href="/cobranca-module.css?v=20261116vis1" />
     <link rel="stylesheet" href="/remocao.css?v=20261130rem1" />
     <link rel="stylesheet" href="/caixa-operacional.css?v=20261126entradas1" />
@@ -11454,6 +11454,7 @@
     <script src="/finance-persist-audit.js?v=20260605persist"></script>
     <script src="/finance-restore-settled-plan.js?v=20260818restore7"></script>
     <script src="/caderneta-situacao.js?v=20261201cad1"></script>
+    <script src="/ficha-consulta-painel.js?v=20261201ficha3"></script>
     <script src="/finance-module.js?v=20261201cad1"></script>
     <script src="/acerto-parcial.js?v=20261124acerto1"></script>
     <script src="/finance-notas-transporte.js?v=20261111nt1"></script>
@@ -19035,6 +19036,27 @@
           return sessionLoginName(state.user) || "Usuário";
         }
         return "Usuário";
+      }
+
+      async function registrarHistoricoVeiculo(vehicleId, tipo, descricao) {
+        if (!vehicleId || !supabase) return;
+        try {
+          await supabase.from("vehicle_events").insert({
+            vehicle_id: vehicleId,
+            tipo,
+            responsavel: currentPatioOperatorLabel(),
+            descricao: descricao || tituloEventoHistorico(tipo),
+          });
+        } catch (e) {
+          console.warn("historico veiculo", e);
+        }
+      }
+
+      function tituloEventoHistorico(tipo) {
+        if (tipo === "PAGAMENTO_RECEBIDO") return "Pagamento recebido.";
+        if (tipo === "REGISTRADO") return "Veículo registrado.";
+        if (tipo === "NOTA_FISCAL") return "Nota fiscal emitida.";
+        return String(tipo || "Registro");
       }
 
       function applyPatioSimplifiedNav() {
@@ -27499,7 +27521,7 @@
         )}</title>
           <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap" />
           <link rel="stylesheet" href="${new URL("/vehicle-plate-ui.css?v=20261112plate12", origem).href}" />
-          <link rel="stylesheet" href="${new URL("/vehicle-id-ficha.css?v=20261126ficha2", origem).href}" />
+          <link rel="stylesheet" href="${new URL("/vehicle-id-ficha.css?v=20261201ficha3", origem).href}" />
           <style>
             @page { size: A4 portrait; margin: 8mm; }
             html, body { margin: 0; padding: 0; background: #fff; }
@@ -27603,6 +27625,162 @@
         }
       }
 
+      async function fichaConsultaPainelHtml(vehicle) {
+        if (!vehicle || !window.fichaConsultaPainel) return "";
+        let events = [];
+        let contatoMap = new Map();
+        try {
+          const { data, error } = await supabase
+            .from("vehicle_events")
+            .select("*")
+            .eq("vehicle_id", vehicle.id)
+            .order("data_evento", { ascending: true });
+          if (!error) events = data || [];
+          contatoMap = await loadVehicleContatoMap(vehicle.id);
+        } catch (e) {
+          events = [];
+        }
+        const contatos = [];
+        contatoMap.forEach((rows) => rows.forEach((row) => contatos.push(row)));
+        const api = window.cadernetaSituacao;
+        const charges = api
+          ? api.doVeiculo(state.receivables || [], vehicle.id)
+          : (state.receivables || []).filter((r) => String(r.vehicle_id) === String(vehicle.id));
+        const rppContato = contatos.filter((row) => row.papel === "responsavelFinanceiro").slice(-1)[0];
+        const parceiro = (state.partners || []).find((p) => String(p.id) === String(vehicle.responsavel_financeiro_id || ""));
+        const telefoneRpp = rppContato?.telefone || parceiro?.whatsapp || parceiro?.telefone || parceiro?.contato || "";
+        const linhas = charges.map((r) => {
+          const meta = api ? api.metaDe(r) : {};
+          const modalidade =
+            meta.pagamento_liberacao === "faturado" ? "Faturado" : meta.pagamento_liberacao === "vista" ? "À vista" : meta.forma_pagamento || "";
+          const rpp =
+            String(r.cobranca_destinatario_nome || "").trim() ||
+            (typeof financeReceberRppNome === "function" ? financeReceberRppNome(r, vehicle) : "") ||
+            vehicle.responsavel_financeiro_nome ||
+            "—";
+          return {
+            id: r.id,
+            rpp,
+            telefone: telefoneRpp,
+            modalidade,
+            servico: api ? api.valorFaturado(r) + api.valorDesconto(r) : Number(r.valor || 0),
+            desconto: api ? api.valorDesconto(r) : 0,
+            faturado: api ? api.valorFaturado(r) : Number(r.valor || 0),
+            recebido: api ? api.valorRecebido(r) : 0,
+            saldo: api ? api.saldo(r) : Number(r.valor || 0),
+            vencimento: api && api.vencimento(r) ? formatDate(api.vencimento(r)) : "—",
+            situacao: api ? api.situacao(r) : "Em aberto",
+          };
+        });
+        let proximaAcao = null;
+        if (!isVisualizador && !isPendingAdmReview(vehicle) && !isRegistroPendente(vehicle)) {
+          if (vehicle.status === "NO_PATIO" || vehicle.status === "AGUARDANDO_VISTORIA") {
+            proximaAcao = { action: "solicitar", label: "Solicitar liberação (VSL)" };
+          } else if (vehicle.status === "LIBERACAO_SOLICITADA") {
+            proximaAcao = { action: "confirmar_liberacao", label: "Confirmar liberação (VSC)" };
+          } else if (typeof canEfetivarRemocaoVrp === "function" && canEfetivarRemocaoVrp(vehicle)) {
+            proximaAcao = { action: "confirmar", label: "Registrar remoção (VRP)" };
+          }
+        }
+        const semValores = typeof hidesFinancialValues === "function" && hidesFinancialValues();
+        return window.fichaConsultaPainel.html({
+          vehicle,
+          events,
+          contatos,
+          linhas,
+          telefoneRpp,
+          dataNota: vehicle.nfse_issued_at && typeof toLocalYmd === "function" ? toLocalYmd(vehicle.nfse_issued_at) : "",
+          proximaAcao,
+          esconderValores: semValores,
+          podeOperar: !isVisualizador,
+          podeFinanceiro: !isVisualizador && !semValores,
+          formatarData: (valor) => formatDateTime(valor) || "—",
+          formatarValor: (valor) => formatCurrency(valor),
+        });
+      }
+
+      async function guardarFichaConsulta(vehicleId, button) {
+        const vehicle = (state.vehicles || []).find((v) => String(v.id) === String(vehicleId));
+        const dados = window.fichaConsultaPainel?.ler(button.closest(".vif-ops"));
+        if (!vehicle || !dados) return;
+        let events = [];
+        try {
+          const { data, error } = await supabase
+            .from("vehicle_events")
+            .select("tipo,descricao,data_evento")
+            .eq("vehicle_id", vehicleId)
+            .order("data_evento", { ascending: true });
+          if (!error) events = data || [];
+        } catch (e) {
+          events = [];
+        }
+        const painel = window.fichaConsultaPainel;
+        const nfAntes = painel.nfAtual(vehicle);
+        const numeroAntes = painel.numeroNota(vehicle, events);
+        const cobrancaAntes = painel.cobrancaAtual(vehicle, events);
+        const acordoAntes = painel.acordoAtual(vehicle, events);
+        const nfStatus = dados.nf === "EMITIDA" ? "EMITIDA" : dados.nf === "PENDENTE" ? "PENDENTE" : "NAO_SE_APLICA";
+        const emitidaEm =
+          nfStatus === "EMITIDA"
+            ? dados.data
+              ? new Date(dados.data + "T12:00:00").toISOString()
+              : vehicle.nfse_issued_at || new Date().toISOString()
+            : null;
+        let payload = {
+          nfse_status: nfStatus,
+          nfse_issued_at: emitidaEm,
+          nfse_numero: dados.numero || null,
+          cobranca_status: dados.cobranca,
+          ficha_acordo: dados.acordo || null,
+        };
+        if (dados.cobranca === "REALIZADA" && cobrancaAntes !== "REALIZADA") payload.cobranca_em = new Date().toISOString();
+        let error = null;
+        for (let tentativa = 0; tentativa < 6; tentativa += 1) {
+          ({ error } = await supabase.from("vehicles").update(payload).eq("id", vehicleId).eq("user_id", effectiveUserId()));
+          if (!error) break;
+          const msg = error.message || "";
+          if (/nfse_numero/i.test(msg)) {
+            delete payload.nfse_numero;
+            continue;
+          }
+          if (/cobranca_status/i.test(msg)) {
+            delete payload.cobranca_status;
+            continue;
+          }
+          if (/cobranca_em/i.test(msg)) {
+            delete payload.cobranca_em;
+            continue;
+          }
+          if (/ficha_acordo/i.test(msg)) {
+            delete payload.ficha_acordo;
+            continue;
+          }
+          if (/nfse_status|check|enum/i.test(msg) && payload.nfse_status === "NAO_SE_APLICA") {
+            payload.nfse_status = "NAO_SOLICITADA";
+            continue;
+          }
+          break;
+        }
+        if (error) {
+          alert(error.message || "Não foi possível guardar a ficha.");
+          return;
+        }
+        const rotuloNf = nfStatus === "EMITIDA" ? "emitida" : nfStatus === "PENDENTE" ? "pendente" : "não se aplica";
+        if (nfAntes !== nfStatus || numeroAntes !== dados.numero) {
+          const numeroTxt = dados.numero ? ` Número ${dados.numero}.` : "";
+          const dataTxt = dados.data ? ` Data ${formatDate(dados.data)}.` : "";
+          await registrarHistoricoVeiculo(vehicleId, "NOTA_FISCAL", `Nota fiscal ${rotuloNf}.${numeroTxt}${dataTxt}`);
+        }
+        if (dados.cobranca === "REALIZADA" && cobrancaAntes !== "REALIZADA") {
+          await registrarHistoricoVeiculo(vehicleId, "COBRANCA_REALIZADA", "Cobrança realizada.");
+        }
+        if (acordoAntes !== dados.acordo && dados.acordo) {
+          await registrarHistoricoVeiculo(vehicleId, "ACORDO", `Acordo com o responsável pelo pagamento: ${dados.acordo}`);
+        }
+        await loadVehicles();
+        await refreshFichaIfOpen(vehicleId);
+      }
+
       async function openVehicleIdFicha(vehicle, tipo) {
         if (!vehicleIdFichaModal || !vehicleIdFichaCapture || !vehicle) return;
         const kind = Number(tipo) === 2 ? 2 : 1;
@@ -27701,6 +27879,7 @@
               })
             : [];
           const origemHtml = origemPairs.map((row) => vifMetaRow(row[0], row[1])).join("");
+          const painelHtml = await fichaConsultaPainelHtml(vehicle);
           const localizadorTxt = (origemPairs.find((row) => row[0] === "Localizador") || ["", ""])[1];
           const quemTxt = String(vehicle.quem_trouxe || "").trim();
           const quemHtml = quemTxt && quemTxt !== localizadorTxt ? vifMetaRow("Quem trouxe", quemTxt) : "";
@@ -27736,6 +27915,7 @@
               ${hideMoney ? "" : `<p class="vif-total-label">Valor total devido</p><p class="vif-total">${escapeHtml(totalTxt)}</p>`}
             </section>
             ${hideMoney || !window.acertoParcial ? "" : window.acertoParcial.fichaHtml(vehicle, state.receivables || [], state.cash || [])}
+            ${painelHtml}
             <section class="vif-pix-wrap"><h2>Pagamento Pix</h2>${pixHtml}</section>
             <p class="vif-foot">AMPLIGUARD</p>
           `;
@@ -27851,6 +28031,7 @@
             clone.style.setProperty("display", "block", "important");
             host.appendChild(clone);
             document.body.appendChild(host);
+            clone.querySelectorAll(".vif-ops").forEach((el) => el.remove());
             clone.querySelectorAll(".vif-pix-wrap, .vif-pix, .vif-pix-side, .vif-pix-qr").forEach((el) => {
               el.style.setProperty("overflow", "visible", "important");
               el.style.setProperty("max-height", "none", "important");
@@ -30932,7 +31113,8 @@ ${body}
             })),
           });
           const msg = String(rpc.error?.message || "");
-          if (!rpc.error) {
+            if (!rpc.error) {
+            await historicoRecebimentoCaderneta(preparados, dataMov);
             await Promise.all([
               typeof loadReceivables === "function" ? loadReceivables() : Promise.resolve(),
               typeof loadCash === "function" ? loadCash() : Promise.resolve(),
@@ -31086,11 +31268,28 @@ ${body}
           typeof loadCash === "function" ? loadCash() : Promise.resolve(),
           typeof loadVehicles === "function" ? loadVehicles() : Promise.resolve(),
         ]);
+        await historicoRecebimentoCaderneta(preparados, dataMov);
         if (typeof updateDashboard === "function") updateDashboard();
         if (typeof renderFinance === "function") renderFinance();
         return { ok: true, movimentoId };
       }
       window.registrarRecebimentoCaderneta = registrarRecebimentoCaderneta;
+
+      async function historicoRecebimentoCaderneta(preparados, dataMov) {
+        const porVeiculo = new Map();
+        (preparados || []).forEach((p) => {
+          const vehicleId = p.rec?.vehicle_id;
+          if (!vehicleId || !(Number(p.valor) > 0)) return;
+          porVeiculo.set(String(vehicleId), (porVeiculo.get(String(vehicleId)) || 0) + Number(p.valor));
+        });
+        for (const [vehicleId, valor] of porVeiculo) {
+          await registrarHistoricoVeiculo(
+            vehicleId,
+            "PAGAMENTO_RECEBIDO",
+            `Pagamento recebido de ${formatCurrency(valor)} em ${formatDate(dataMov)}.`
+          );
+        }
+      }
 
       async function estornarRecebimentoCaderneta(movimentoId) {
         const uid = effectiveUserId();
@@ -32849,6 +33048,9 @@ ${body}
           );
           if (towResult && towResult.message && !towResult.ok) alert(towResult.message);
         }
+        if (wasNewVehicle && histVehicleId) {
+          await registrarHistoricoVeiculo(histVehicleId, "REGISTRADO", "Veículo registrado.");
+        }
         if (wasCr && histVehicleId) {
           await supabase.from("vehicle_events").insert({
             vehicle_id: histVehicleId,
@@ -32884,6 +33086,7 @@ ${body}
           return;
         }
         const vid = nfseVehicleId;
+        await registrarHistoricoVeiculo(vid, "NOTA_FISCAL", "Nota fiscal emitida.");
         nfseVehicleId = null;
         nfseStatusBeforeOpen = null;
         nfseModal.classList.add("hidden");
@@ -33369,6 +33572,28 @@ ${body}
         if (action === "patio_acoes_menu") {
           if (clickEvent && typeof clickEvent.stopPropagation === "function") clickEvent.stopPropagation();
           togglePatioActionsMenu(button);
+          return;
+        }
+
+        if (action === "abrir_caderneta") {
+          if (typeof hidesFinancialValues === "function" && hidesFinancialValues()) return;
+          const rec = (state.receivables || []).find((r) => String(r.id) === String(button.getAttribute("data-receivable")));
+          if (!rec || typeof financeReceivableDevedorIdentity !== "function") return;
+          const ident = financeReceivableDevedorIdentity(rec);
+          closeVehicleIdFichaModalFn();
+          openPartnerSubview("cadernetas");
+          if (typeof window.financeOpenReceberCaderneta === "function") {
+            window.financeOpenReceberCaderneta(ident.key, { vehicleId: id });
+          }
+          return;
+        }
+
+        if (action === "ficha_guardar") {
+          if (isVisualizador || isVistoriador || (typeof hidesFinancialValues === "function" && hidesFinancialValues())) {
+            alert("Este perfil não altera a cobrança da ficha.");
+            return;
+          }
+          await guardarFichaConsulta(id, button);
           return;
         }
 
