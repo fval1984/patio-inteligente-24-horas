@@ -698,6 +698,9 @@
 
   function getVariantConfig(variantId) {
     const id = String(variantId || "LEVE").toUpperCase();
+    if (id === "LAUDO" && global.vehicleEntryInspectionLaudo && global.vehicleEntryInspectionLaudo.getVariantConfig) {
+      return global.vehicleEntryInspectionLaudo.getVariantConfig();
+    }
     const meta = VARIANT_META[id] || VARIANT_META.LEVE;
     const cards = VARIANT_CARDS[id] || VARIANT_CARDS.LEVE;
     const checklist = flattenCards(cards);
