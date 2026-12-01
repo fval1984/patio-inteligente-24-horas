@@ -7,7 +7,8 @@ export type InspectionClassification =
   | "DANIFICADO"
   | "SEM_TESTE"
   | "INEXISTENTE"
-  | "SEM_ACESSO_TRANCADO";
+  | "SEM_ACESSO_TRANCADO"
+  | "AUSENTE";
 
 export type InspectionVariant = "LEVE" | "PESADOS" | "TRATORES" | "MOTOS";
 
@@ -167,6 +168,7 @@ const VALID_CLASSIFICATIONS = new Set([
   "SEM_TESTE",
   "INEXISTENTE",
   "SEM_ACESSO_TRANCADO",
+  "AUSENTE",
 ]);
 
 /** Cópia das classificações em form_extras — recupera a vistoria se a tabela de itens falhar ou vier vazia. */
@@ -584,6 +586,88 @@ export function validateInspectionItems(
   return null;
 }
 
+export async function saveVehicleEntryInspectionProgress(
+  admin: SupabaseClient,
+  input: CompleteEntryInspectionInput
+): Promise<{ data: CompleteEntryInspectionResult | null; error: string | null }> {
+  const now = new Date().toISOString();
+  const items = (input.items || []).filter((it) =>
+    VALID_CLASSIFICATIONS.has(String(it.classification || ""))
+  );
+  const formExtras = withClassificationBackup(input.formExtras, items);
+  formExtras.laudo_modelo = "ampliado";
+  formExtras.laudo_responsavel = input.inspectorName || "";
+  formExtras.laudo_salva_em = now;
+
+  const { data: existing, error: findErr } = await admin
+    .from("vehicle_entry_inspections")
+    .select("id, status, inspection_number")
+    .eq("user_id", input.ownerUserId)
+    .eq("vehicle_id", input.vehicleId)
+    .eq("inspection_type", "ENTRADA")
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (findErr) return { data: null, error: findErr.message || "Erro ao localizar a vistoria." };
+  if (existing && String(existing.status || "").toUpperCase() === "CONCLUIDA") {
+    return { data: null, error: "Esta vistoria já foi concluída. Abra a edição para alterá-la." };
+  }
+
+  let inspectionId = existing?.id ? String(existing.id) : "";
+  let inspectionNumber = Number(existing?.inspection_number || 0);
+  if (!inspectionId) {
+    const { data: maxRow } = await admin
+      .from("vehicle_entry_inspections")
+      .select("inspection_number")
+      .order("inspection_number", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    inspectionNumber = Number(maxRow?.inspection_number || 0) + 1;
+    const inserted = await admin
+      .from("vehicle_entry_inspections")
+      .insert({
+        user_id: input.ownerUserId,
+        vehicle_id: input.vehicleId,
+        inspection_number: inspectionNumber,
+        inspection_type: "ENTRADA",
+        inspection_variant: "LAUDO",
+        status: "EM_ANDAMENTO",
+        general_notes: input.generalNotes || "",
+        diagram_markers: [],
+        form_extras: formExtras,
+        updated_at: now,
+      })
+      .select("id, inspection_number")
+      .single();
+    if (inserted.error || !inserted.data) {
+      return { data: null, error: inserted.error?.message || "Erro ao gravar a vistoria." };
+    }
+    inspectionId = String(inserted.data.id);
+    inspectionNumber = Number(inserted.data.inspection_number || inspectionNumber);
+  } else {
+    const { error: updErr } = await admin
+      .from("vehicle_entry_inspections")
+      .update({
+        inspection_variant: "LAUDO",
+        general_notes: input.generalNotes || "",
+        form_extras: formExtras,
+        updated_at: now,
+      })
+      .eq("id", inspectionId);
+    if (updErr) return { data: null, error: updErr.message || "Erro ao gravar a vistoria." };
+  }
+
+  if (items.length) {
+    const persistErr = await persistInspectionItems(admin, inspectionId, items);
+    if (persistErr) return { data: null, error: persistErr };
+  }
+
+  return {
+    data: { inspection_id: inspectionId, inspection_number: inspectionNumber, vehicle_id: input.vehicleId },
+    error: null,
+  };
+}
+
 export async function completeVehicleEntryInspection(
   admin: SupabaseClient,
   input: CompleteEntryInspectionInput
@@ -766,9 +850,10 @@ export function inferInspectionVariant(input: {
   formExtras?: Record<string, unknown>;
 }): string {
   const stored = String(input.storedVariant || "").trim().toUpperCase();
-  if (stored === "LEVE" || stored === "PESADOS" || stored === "TRATORES" || stored === "MOTOS") {
+  if (stored === "LEVE" || stored === "PESADOS" || stored === "TRATORES" || stored === "MOTOS" || stored === "LAUDO") {
     return stored;
   }
+  if (String(input.formExtras?.laudo_modelo || "") === "ampliado") return "LAUDO";
   const keys = new Set<string>();
   for (const it of input.items || []) {
     if (it?.item_key) keys.add(String(it.item_key));
@@ -778,6 +863,7 @@ export function inferInspectionVariant(input: {
     Object.keys(backup as Record<string, unknown>).forEach((k) => keys.add(k));
   }
   const list = Array.from(keys);
+  if (list.some((k) => k.startsWith("laudo_"))) return "LAUDO";
   if (list.some((k) => k.startsWith("moto_"))) return "MOTOS";
   if (list.some((k) => k.startsWith("trat_"))) return "TRATORES";
   if (list.some((k) => k.startsWith("eixo_") || k.startsWith("car_"))) return "PESADOS";
@@ -786,7 +872,13 @@ export function inferInspectionVariant(input: {
 
 export async function loadEntryInspectionDetail(
   admin: SupabaseClient,
-  input: { ownerUserId: string; inspectionId?: string; vehicleId?: string; inspectionNumber?: number }
+  input: {
+    ownerUserId: string;
+    inspectionId?: string;
+    vehicleId?: string;
+    inspectionNumber?: number;
+    draft?: boolean;
+  }
 ): Promise<{
   data: {
     inspection: Record<string, unknown>;
@@ -815,6 +907,20 @@ export async function loadEntryInspectionDetail(
       .select("*")
       .eq("user_id", ownerUserId)
       .eq("inspection_number", input.inspectionNumber)
+      .limit(1)
+      .maybeSingle();
+    inspection = (data as Record<string, unknown>) || null;
+  }
+
+  if (!inspection && input.vehicleId && input.draft) {
+    const { data } = await admin
+      .from("vehicle_entry_inspections")
+      .select("*")
+      .eq("user_id", ownerUserId)
+      .eq("vehicle_id", input.vehicleId)
+      .eq("inspection_type", "ENTRADA")
+      .eq("status", "EM_ANDAMENTO")
+      .order("updated_at", { ascending: false })
       .limit(1)
       .maybeSingle();
     inspection = (data as Record<string, unknown>) || null;
