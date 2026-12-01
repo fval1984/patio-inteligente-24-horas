@@ -1,0 +1,113 @@
+pages 1
+page 1 595.2756 x 841.8898
+AMPLIGUARD
+PÁTIO DE GUARDA DE VEÍCULOS
+LAUDO DE VISTORIA DE ENTRADA
+Km
+Possui chave de ignição? Sim Não
+Possui chave reserva? Sim Não
+Possui manual? Sim Não
+Veículo funcionando? Sim Não
+Possui documentos? Sim Não
+Combustível
+GASOLINA | ÁLCOOL | FLEX
+□ □ □
+R | 1/4 | 1/2 | 3/4 | C
+Motor
+Híbrido | Elétrico
+□ Sim □ Não □ Sim □ Não
+BOMREGULARDANIFICADOS/TESTEAUSENTE
+A - DIANTEIRA
+Capô
+Para-choque
+Para-brisa
+Limp. de para-brisa
+Faróis
+Faróis aux. (qtd.)
+Lanternas
+Teto
+Saia
+Grade
+B - LATERAL DIREITA
+Paralama dianteiro
+Paralama traseiro
+Porta dianteira
+Porta traseira
+Maçaneta
+Retrovisor Elét. / Man.
+Vidros Elét. / Man.
+Frisos
+C - LATERAL ESQUERDA
+Paralama dianteiro
+Paralama traseiro
+Porta dianteira
+Porta traseira
+Maçaneta
+Retrovisor Elét. / Man.
+Vidros Elét. / Man.
+Frisos
+D - TRASEIRA
+Capô
+Saia
+BOMREGULARDANIFICADOS/TESTEAUSENTE
+E - INTERIOR
+Assoalho
+Tapetes
+Maçanetas
+Painel/Console
+Bancos dianteiros
+Banco traseiro
+Revestimentos
+Porta-luvas
+Para-sol
+Acendedor de cig.
+Retrovisor interno
+Encosto de cabeça
+F - EQUIP. OBRIGATÓRIOS
+Cintos de segurança
+Macaco
+Chave de roda
+Triângulo
+Extintor
+G - RODAS E PNEUS (RUN FLAT?)
+Estepe □ Liga □ Ferro □ Ausente
+Marca/Tipo: __________________ Bom / Ruim
+Diant. Dir. □ Liga □ Ferro □ Ausente
+Marca/Tipo: __________________ Bom / Ruim
+Diant. Esq. □ Liga □ Ferro □ Ausente
+Marca/Tipo: __________________ Bom / Ruim
+Tras. Dir. □ Liga □ Ferro □ Ausente
+Marca/Tipo: __________________ Bom / Ruim
+Tras. Esq. □ Liga □ Ferro □ Ausente
+Marca/Tipo: __________________ Bom / Ruim
+Reparador Run Flat? □ Sim □ Não
+BOMREGULARDANIFICADOS/TESTEAUSENTE
+H - MECÂNICA
+Motor
+Ignição eletrônica
+Injeção elet./carburador
+Radiador
+Motor de arranque
+Diferencial
+Câmbio - tipo
+Freios: ABS
+Ar-condicionado
+Direção hidráulica
+Embreagem
+Buzina
+Alarme
+Bateria
+I - ACESSÓRIOS
+Rádio | T. fitas | CD | DVD | LCD
+Marca:
+Modelo:
+Antena interna / Antena externa
+Alto-falantes portas dianteiras Qtd:
+Alto-falantes portas traseiras Qtd:
+Alto-falantes tampão/painel Qtd:
+Turbo / Aspirado / Rebaixado
+Kit gás — Desc.:
+Cabo carregador (híbr./elét.) Sim / Não
+Bateria/Marca: __________________
+OBS:
+---
