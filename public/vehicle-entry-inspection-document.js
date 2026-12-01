@@ -1190,6 +1190,11 @@
 
     await waitForImages(doc.body);
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const laudoSheet = doc.querySelector(".vei-laudo-sheet");
+    if (laudoSheet) {
+      const pageH = Math.round(((297 - 12) * 96) / 25.4);
+      if (laudoSheet.scrollHeight > pageH) laudoSheet.style.zoom = String(pageH / laudoSheet.scrollHeight);
+    }
 
     const cleanup = () => {
       try {
@@ -1456,6 +1461,19 @@
       const canvas = await captureDocumentCanvas(captureRoot, html2canvas);
 
       const doc = new jsPdfCtor({ unit: "pt", format: "a4", orientation: "portrait" });
+      if (sourceRoot.querySelector?.(".vei-laudo-sheet") || sourceRoot.classList?.contains("vei-laudo-sheet")) {
+        const pageW = doc.internal.pageSize.getWidth();
+        const pageH = doc.internal.pageSize.getHeight();
+        const margin = (6 / 25.4) * 72;
+        const innerW = pageW - margin * 2;
+        const innerH = pageH - margin * 2;
+        const ratio = Math.min(innerW / canvas.width, innerH / canvas.height);
+        const drawW = canvas.width * ratio;
+        const drawH = canvas.height * ratio;
+        doc.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", margin + (innerW - drawW) / 2, margin, drawW, drawH);
+        doc.save(pdfFileName(vehicle, inspection));
+        return;
+      }
       const pageW = doc.internal.pageSize.getWidth();
       const pageH = doc.internal.pageSize.getHeight();
       const marginMm = 12;
