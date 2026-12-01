@@ -371,7 +371,7 @@
     return `<section class="cmd-ops-kpis" aria-label="Indicadores financeiros">
       ${card("financeiro:caixa", "Recebido no mês", resumo?.recebido, mes)}
       ${card("financeiro:caixa", "Pago no mês", resumo?.pago, mes)}
-      ${card("financeiro:entradas", "A receber", resumo?.aReceber, "Saldo pendente acumulado")}
+      ${card("parceiros:cadernetas", "A receber", resumo?.aReceber, "Saldo pendente da caderneta")}
       ${card("financeiro:saidas", "A pagar no mês", resumo?.aPagar, mes)}
     </section>`;
   }
@@ -393,9 +393,17 @@
       global.openPatioSubview(sub || "inicio");
       return;
     }
+    if (view === "parceiros" && typeof global.openPartnerSubview === "function") {
+      global.openPartnerSubview(sub || "cadernetas");
+      return;
+    }
+    if (view === "financeiro" && (sub === "entradas" || sub === "receber") && typeof global.openPartnerSubview === "function") {
+      global.openPartnerSubview("cadernetas");
+      return;
+    }
     if (view === "financeiro" && typeof global.openFinanceSubview === "function") {
       if (typeof global.openMainView === "function") global.openMainView("financeiro");
-      global.openFinanceSubview(sub || "dashboard");
+      global.openFinanceSubview(sub || "caixa");
       return;
     }
     if (view === "lista" && typeof global.openListaSubview === "function") {
