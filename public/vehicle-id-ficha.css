@@ -514,6 +514,109 @@
   line-height: 1.35;
 }
 
+.vif-ops {
+  margin-top: 12px;
+}
+
+.vif-resumo,
+.vif-fold {
+  border: 1px solid #c5d9cc;
+  border-radius: 12px;
+  background: #fff;
+  margin-top: 8px;
+}
+
+.vif-resumo {
+  padding: 10px 12px 12px;
+}
+
+.vif-resumo h2,
+.vif-fold > summary {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f3d2e;
+}
+
+.vif-fold > summary {
+  cursor: pointer;
+  padding: 10px 12px;
+  list-style: none;
+}
+
+.vif-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.vif-fold-body,
+.vif-form {
+  padding: 0 12px 12px;
+}
+
+.vif-form {
+  display: grid;
+  gap: 8px;
+}
+
+.vif-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: #4d6a5c;
+  font-weight: 600;
+}
+
+.vif-form input,
+.vif-form select,
+.vif-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  color: #14221c;
+  border: 1px solid #c5d9cc;
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: #fff;
+}
+
+.vif-form textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+
+.vif-linha {
+  margin: 4px 0;
+}
+
+.vif-rotulo {
+  margin: 8px 0 2px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #4d6a5c;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.vif-ops-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+a.vif-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  background: transparent;
+  color: #0f3d2e;
+  border: 1px solid #0f3d2e;
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-weight: 600;
+  font-size: 14px;
+}
+
 .vif-pix-favorecido {
   margin: 0;
   font-weight: 600;
@@ -560,7 +663,8 @@
   }
 
   #vehicleIdFichaModal[data-ficha-tipo="2"]:not(.hidden) .vif-panel-head,
-  #vehicleIdFichaModal[data-ficha-tipo="2"]:not(.hidden) .vif-panel-footer {
+  #vehicleIdFichaModal[data-ficha-tipo="2"]:not(.hidden) .vif-panel-footer,
+  .vif-ops {
     display: none !important;
   }
 
