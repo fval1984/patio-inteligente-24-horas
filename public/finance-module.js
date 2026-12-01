@@ -38,6 +38,7 @@
     caixa: { situacao: "todos", periodo: "30d", de: "", ate: "" },
   };
   let finReceberCadernetaKey = "";
+  let finReceberDestaqueVehicleId = "";
   let financeFilterCadernetaPlaca = "";
   let finReceberRegistroId = "";
   let finPagarQuick = "todos";
@@ -159,6 +160,7 @@
   /** Veículo já quitado nesta saída: título em aberto do mesmo ciclo não volta à fila. */
   function financeReceivableQuitadoNaSaidaDoVeiculo(r) {
     if (!r?.vehicle_id || financeReceivableTemBaixaAprovada(r)) return false;
+    if (window.cadernetaSituacao && window.cadernetaSituacao.saldo(r) > 0.009) return false;
     const v = financeVehicleById().get(r.vehicle_id);
     if (!v || typeof window.vehicleFinanceiroQuitadoParaSaida !== "function") return false;
     if (!window.vehicleFinanceiroQuitadoParaSaida(v)) return false;
@@ -734,6 +736,27 @@
   }
 
   async function financeBatchPgReceber(ids, opts = {}) {
+    if (typeof window.registrarRecebimentoCaderneta === "function" && window.cadernetaSituacao) {
+      const itens = [];
+      let skip = 0;
+      for (const id of ids) {
+        const r = (state.receivables || []).find((x) => String(x.id) === String(id));
+        if (!r) continue;
+        if (window.cadernetaSituacao.saldo(r) <= 0.009) {
+          skip += 1;
+          continue;
+        }
+        itens.push({ receivableId: id, valor: window.cadernetaSituacao.saldo(r), desconto: 0 });
+      }
+      if (!itens.length) return { ok: 0, fail: 0, skip };
+      const res = await window.registrarRecebimentoCaderneta(itens, {
+        dataMovimento: opts.dataMovimento,
+        formaPagamento: opts.formaPagamento,
+        quiet: true,
+      });
+      if (!res?.ok) return { ok: 0, fail: itens.length, skip };
+      return { ok: itens.length, fail: 0, skip };
+    }
     const finalize =
       typeof window.finalizeReceivablePayment === "function"
         ? window.finalizeReceivablePayment
@@ -1615,6 +1638,10 @@
 
   function financeReceivableDisplayStatus(r) {
     if (!r) return "—";
+    if (window.cadernetaSituacao && typeof window.cadernetaSituacao.situacao === "function") {
+      if (financeReceivableIsDuplicateOfPaidCycle(r)) return "Recebido";
+      return window.cadernetaSituacao.situacao(r);
+    }
     if (financeReceivableJaRecebido(r)) return "Recebido";
     const due = financeContaDueYmd(r, "receivable");
     const today = financeTodayYmd();
@@ -2175,7 +2202,9 @@
     const st = financeReceivableDisplayStatus(r);
     if (finReceberQuick === "hoje") return due === today;
     if (finReceberQuick === "vencidos") return st === "Vencido" || st === "Atrasado";
-    if (finReceberQuick === "a_vencer") return st === "A receber" || st === "Pendente";
+    if (finReceberQuick === "a_vencer") {
+      return st === "A receber" || st === "Pendente" || st === "Em aberto" || st === "Parcialmente recebido";
+    }
     if (finReceberQuick === "vencendo_7") {
       if (st === "Recebido" || st === "Vencido" || st === "Atrasado" || !due) return false;
       const limit = financeYmdPlusDays(today, 7);
@@ -2304,6 +2333,18 @@
   }
 
   function financeReceberCadernetaTotals(list) {
+    if (window.cadernetaSituacao && typeof window.cadernetaSituacao.resumo === "function") {
+      const resumo = window.cadernetaSituacao.resumo(list);
+      return {
+        total: resumo.aberto + resumo.recebidos,
+        recebido: resumo.recebidos,
+        recebidos: resumo.recebidos,
+        aberto: resumo.aberto,
+        aVencer: resumo.aVencer,
+        vencido: resumo.vencidos,
+        vencidos: resumo.vencidos,
+      };
+    }
     let total = 0;
     let recebido = 0;
     let aberto = 0;
@@ -2366,7 +2407,7 @@
   function financeReceberStatusSimples(r) {
     const st = financeReceivableDisplayStatus(r);
     if (st === "A receber" || st === "Pendente") return "Em aberto";
-    if (st === "Atrasado") return "Vencido";
+    if (st === "Vencido") return "Atrasado";
     return st || "Em aberto";
   }
 
@@ -2457,17 +2498,19 @@
     return !!(page && host && !page.classList.contains("hidden") && !host.classList.contains("hidden"));
   }
 
-  function financeOpenReceberCaderneta(key) {
+  function financeOpenReceberCaderneta(key, opts) {
     const k = String(key || "").trim();
     if (!k) return;
     if (finReceberCadernetaKey !== k) financeClearCadernetaPlacaFilter();
     finReceberCadernetaKey = k;
     finReceberRegistroId = "";
+    finReceberDestaqueVehicleId = opts && opts.vehicleId ? String(opts.vehicleId) : "";
     financeRenderReceber();
   }
 
   function financeCloseReceberCaderneta() {
     finReceberCadernetaKey = "";
+    finReceberDestaqueVehicleId = "";
     financeClearCadernetaPlacaFilter();
     financeRowSelection.receber?.clear();
     financeRenderReceber();
@@ -3485,9 +3528,10 @@
     const totals = cadernetaOpen
       ? financeReceberCadernetaTotals(cadernetaView.withQuick || cadernetaList)
       : { aberto: list.reduce((s, r) => s + Number(r.valor || 0), 0) };
-    if (cadernetaOpen) {
+    if (cadernetaOpen && totals.aVencer == null) {
       totals.recebido = financeReceberRecebidoDevedor(finReceberCadernetaKey);
       totals.total = totals.aberto + totals.recebido;
+      totals.aVencer = Math.max(0, totals.aberto - (totals.vencido || 0));
     }
     const totalLabel = document.getElementById("finReceberTotalLabel");
     if (totalLabel) {
@@ -3502,13 +3546,13 @@
       if (cadTitle) cadTitle.textContent = `Caderneta — ${nome}`;
       if (cadKpis) {
         cadKpis.innerHTML = `
-          <div class="fin-caderneta-kpi"><span>Total dos títulos</span><strong>${escapeHtml(formatCurrency(totals.total))}</strong></div>
-          <div class="fin-caderneta-kpi"><span>Total recebido</span><strong>${escapeHtml(formatCurrency(totals.recebido))}</strong></div>
-          <div class="fin-caderneta-kpi"><span>Total em aberto</span><strong>${escapeHtml(formatCurrency(totals.aberto))}</strong></div>
-          <div class="fin-caderneta-kpi"><span>Total vencido</span><strong>${escapeHtml(formatCurrency(totals.vencido))}</strong></div>`;
+          <div class="fin-caderneta-kpi"><span>Em aberto</span><strong>${escapeHtml(formatCurrency(totals.aberto))}</strong></div>
+          <div class="fin-caderneta-kpi"><span>A vencer</span><strong>${escapeHtml(formatCurrency(totals.aVencer || 0))}</strong></div>
+          <div class="fin-caderneta-kpi"><span>Vencidos</span><strong>${escapeHtml(formatCurrency(totals.vencido || totals.vencidos || 0))}</strong></div>
+          <div class="fin-caderneta-kpi"><span>Recebidos</span><strong>${escapeHtml(formatCurrency(totals.recebido || totals.recebidos || 0))}</strong></div>`;
       }
       if (head) {
-        head.innerHTML = `<tr><th class="fin-th-select" scope="col"><input type="checkbox" class="fin-select-all" data-fin-select-all="receber" title="Selecionar todos" aria-label="Selecionar todos"></th><th>Título</th><th>Referência</th><th>Vencimento</th><th>Valor</th><th>Status</th><th>Ações</th></tr>`;
+        head.innerHTML = `<tr><th class="fin-th-select" scope="col"><input type="checkbox" class="fin-select-all" data-fin-select-all="receber" title="Selecionar todos" aria-label="Selecionar todos"></th><th>Placa</th><th>Marca e modelo</th><th>Origem</th><th>Vencimento</th><th>Valor faturado</th><th>Valor recebido</th><th>Saldo</th><th>Situação</th><th>Ações</th></tr>`;
       }
     } else if (cadKpis) {
       cadKpis.innerHTML = "";
@@ -3524,7 +3568,7 @@
     if (!tableList.length) {
       financePruneStaleRowSelection("receber");
       financeUpdateBatchBar("receber");
-      body.innerHTML = `<tr><td colspan="7" class="notice">${
+      body.innerHTML = `<tr><td colspan="10" class="notice">${
         cadernetaPlateNorm
           ? "Nenhum registro nesta caderneta com a placa informada."
           : "Nenhum título nesta caderneta."
@@ -3532,30 +3576,51 @@
       return;
     }
     financePruneStaleRowSelection("receber");
-    body.innerHTML = tableList
-      .map((r, idx) => {
-        const v = vmap.get(r.vehicle_id);
-        const st = financeReceivableDisplayStatus(r);
-        const due = financeContaDueYmd(r, "receivable");
-        const titulo = String(idx + 1).padStart(3, "0");
-        const refHtml = financeReceberCadernetaRefHtml(r, v);
-        const statusLabel = financeReceberStatusSimples(r);
-        const actionsHtml = financeRowActionsHtml("receber", r.id, {
-          canPay: st !== "Recebido",
-          canCaixa: st === "Recebido" && !financeReceivableHasCaixa(r.id),
-          vehicleId: v?.id || r.vehicle_id || "",
-        });
-        const rowSel = financeRowIsSelected("receber", r.id) ? " fin-row-selected" : "";
-        const rowLate = st === "Vencido" || st === "Atrasado" ? " fin-row-late" : "";
-        return `<tr class="${(rowSel + rowLate).trim()}">
+    const sitApi = window.cadernetaSituacao;
+    const grupos = sitApi ? sitApi.gruposMensais(tableList) : [{ rotulo: "", itens: tableList }];
+    body.innerHTML = grupos
+      .map((grupo) => {
+        const sep = grupo.rotulo
+          ? `<tr><td colspan="10" style="background:#eef3f0;font-weight:700;letter-spacing:.03em">${escapeHtml(grupo.rotulo)}</td></tr>`
+          : "";
+        const rows = (grupo.itens || [])
+          .map((r) => {
+            const v = vmap.get(r.vehicle_id);
+            const st = financeReceberStatusSimples(r);
+            const due = sitApi ? sitApi.vencimento(r) : financeContaDueYmd(r, "receivable");
+            const origem = sitApi ? sitApi.origem(r) : String(r.period_start || r.created_at || "").slice(0, 10);
+            const faturado = sitApi ? sitApi.valorFaturado(r) : Number(r.valor || 0);
+            const recebido = sitApi ? sitApi.valorRecebido(r) : st === "Recebido" ? faturado : 0;
+            const saldo = sitApi ? sitApi.saldo(r) : Math.max(0, faturado - recebido);
+            const placa = v?.placa || (financeIsManualReceivable(r) ? financeReceberReferenciaText(r, v) : "Avulso");
+            const modelo = [v?.marca, v?.modelo].filter(Boolean).join(" ") || "—";
+            const actionsHtml = financeRowActionsHtml("receber", r.id, {
+              canPay: st !== "Recebido",
+              canCaixa: st === "Recebido" && !financeReceivableHasCaixa(r.id),
+              vehicleId: v?.id || r.vehicle_id || "",
+            });
+            const marcada =
+              finReceberDestaqueVehicleId && String(r.vehicle_id || "") === finReceberDestaqueVehicleId
+                ? " fin-row-selected"
+                : "";
+            const rowSel = financeRowIsSelected("receber", r.id) ? " fin-row-selected" : marcada;
+            const rowLate = st === "Vencido" || st === "Atrasado" ? " fin-row-late" : "";
+            const placaHtml = v?.id ? financePlateVisualHtml(v.placa, v.id) : escapeHtml(placa);
+            return `<tr class="${(rowSel + rowLate).trim()}">
           ${financeRowCheckCell("receber", r.id)}
-          <td data-label="Título">${escapeHtml(titulo)}</td>
-          <td data-label="Referência">${refHtml}</td>
+          <td data-label="Placa">${placaHtml}</td>
+          <td data-label="Marca e modelo">${escapeHtml(modelo)}</td>
+          <td data-label="Origem">${escapeHtml(origem ? formatDate(origem) : "—")}</td>
           <td data-label="Vencimento">${escapeHtml(due ? formatDate(due) : "—")}</td>
-          <td data-label="Valor">${escapeHtml(formatCurrency(Number(r.valor || 0)))}</td>
-          <td data-label="Status"><span class="${financeReceivableStatusClass(st)}">${escapeHtml(statusLabel)}</span></td>
+          <td data-label="Valor faturado">${escapeHtml(formatCurrency(faturado))}</td>
+          <td data-label="Valor recebido">${escapeHtml(formatCurrency(recebido))}</td>
+          <td data-label="Saldo">${escapeHtml(formatCurrency(saldo))}</td>
+          <td data-label="Situação"><span class="${financeReceivableStatusClass(st)}">${escapeHtml(st)}</span></td>
           <td data-label="Ações">${actionsHtml}</td>
         </tr>`;
+          })
+          .join("");
+        return sep + rows;
       })
       .join("");
     financeUpdateBatchBar("receber");
@@ -4055,6 +4120,18 @@
     if (!uid || !receivableId || typeof supabase === "undefined") return 0;
     let removed = 0;
     const runDel = (q) => (typeof runSupabaseWrite === "function" ? runSupabaseWrite(q) : q());
+    if (typeof window.estornarRecebimentoCaderneta === "function") {
+      const ligados = (state.cash || []).filter((m) => {
+        const t = String(m?.tipo_conta || "").toUpperCase();
+        if (t !== "RECEBER" && t !== "ENTRADA") return false;
+        return String(m.conta_id || "") === String(receivableId) || String(m.descricao || "").includes(String(receivableId));
+      });
+      for (const mov of ligados) {
+        const estorno = await window.estornarRecebimentoCaderneta(mov.id);
+        if (estorno?.ok) removed += 1;
+      }
+      if (removed) return removed;
+    }
     const { data: movs } = await supabase
       .from("cash_movements")
       .select("id,tipo_conta")
