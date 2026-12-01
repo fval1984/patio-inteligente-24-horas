@@ -541,17 +541,29 @@
         return;
       }
     }
-    if (view === "parceiros" && typeof global.showMainView === "function") {
-      global.showMainView("parceiros");
-      return;
+    if (view === "parceiros") {
+      if (sub && typeof global.openPartnerSubview === "function") {
+        global.openPartnerSubview(sub);
+        return;
+      }
+      if (typeof global.showMainView === "function") {
+        global.showMainView("parceiros");
+        return;
+      }
     }
     if (view === "lista" && typeof global.openListaSubview === "function") {
       global.openListaSubview(sub || "vnp");
       return;
     }
     if (view === "financeiro") {
+      if (sub === "entradas" || sub === "receber") {
+        if (typeof global.openPartnerSubview === "function") {
+          global.openPartnerSubview("cadernetas");
+          return;
+        }
+      }
       if (typeof global.openFinanceSubview === "function") {
-        global.openFinanceSubview(sub || "cobrancas");
+        global.openFinanceSubview(sub || "caixa");
         return;
       }
     }
@@ -661,15 +673,20 @@
     );
     const aFaturar = aguardando.reduce((s, r) => s + Number(r.valor || 0), 0);
     const open =
-      typeof global.financeContasReceberList === "function" ? global.financeContasReceberList() : recs.filter((r) => String(r.status || "").toUpperCase() === "EM_ABERTO");
+      typeof global.receivableIsContaReceberFinanceiro === "function"
+        ? recs.filter((r) => global.receivableIsContaReceberFinanceiro(r))
+        : typeof global.financeContasReceberList === "function"
+          ? global.financeContasReceberList()
+          : recs.filter((r) => String(r.status || "").toUpperCase() === "EM_ABERTO");
+    const resumoCaderneta = global.cadernetaSituacao ? global.cadernetaSituacao.resumo(open) : null;
     const vencidos = open.filter((r) =>
       typeof global.financeReceivableDisplayStatus === "function"
         ? global.financeReceivableDisplayStatus(r) === "Vencido" || global.financeReceivableDisplayStatus(r) === "Atrasado"
         : false
     );
     const aReceber = open.filter((r) => !vencidos.includes(r));
-    const aReceberVal = aReceber.reduce((s, r) => s + Number(r.valor || 0), 0);
-    const vencidoVal = vencidos.reduce((s, r) => s + Number(r.valor || 0), 0);
+    const aReceberVal = resumoCaderneta ? resumoCaderneta.aVencer : aReceber.reduce((s, r) => s + Number(r.valor || 0), 0);
+    const vencidoVal = resumoCaderneta ? resumoCaderneta.vencidos : vencidos.reduce((s, r) => s + Number(r.valor || 0), 0);
     const dueSoon = open.filter((r) => {
       const due =
         typeof global.financeContaDueYmd === "function" ? global.financeContaDueYmd(r, "receivable") : String(r.period_end || "").slice(0, 10);
@@ -918,9 +935,9 @@
             : `<h3 style="margin-top:22px">Gestão financeira</h3>
         <div class="cob-kpis ag-dash-kpis-5" role="group" aria-label="Indicadores financeiros">
           ${cobKpi("financeiro:aguardando", "A faturar", b.fmt(b.aFaturar), "", "billing")}
-          ${cobKpi("financeiro:cobrancas", "A receber", b.fmt(b.aReceberVal), "", "recv")}
+          ${cobKpi("parceiros:cadernetas", "A receber", b.fmt(b.aReceberVal), "", "recv")}
           ${cobKpi("financeiro:caixa", "Recebido no mês", b.fmt(b.recebidoMes), "", "recv")}
-          ${cobKpi("financeiro:receber", "Cobranças vencidas", b.fmt(b.vencidoVal), "is-late", "late")}
+          ${cobKpi("parceiros:cadernetas", "Cobranças vencidas", b.fmt(b.vencidoVal), "is-late", "late")}
           ${cobKpi("financeiro:pix", "PIX a conciliar", b.pixPend, "", "billing")}
         </div>
         <article class="cob-card">
