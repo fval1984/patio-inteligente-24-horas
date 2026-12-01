@@ -8,6 +8,7 @@ type Body = {
   inspection_id?: string;
   vehicle_id?: string;
   inspection_number?: number | string;
+  draft?: boolean;
 };
 
 export async function POST(request: NextRequest) {
@@ -55,6 +56,7 @@ export async function POST(request: NextRequest) {
     inspectionId: inspectionId || undefined,
     vehicleId: vehicleId || undefined,
     inspectionNumber: Number.isFinite(inspectionNumber as number) ? Number(inspectionNumber) : undefined,
+    draft: body.draft === true,
   });
 
   if (error || !data) {
