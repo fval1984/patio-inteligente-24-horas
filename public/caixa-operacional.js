@@ -2129,6 +2129,20 @@
       linhas.map((l) => ({ id: l.receivableId, saldo: saldoLinha(l) })),
       valor
     );
+    if (typeof global.registrarRecebimentoCaderneta === "function") {
+      const itens = plano
+        .filter((passo) => passo.aplicar > 0)
+        .map((passo) => ({ receivableId: passo.id, valor: passo.aplicar, desconto: 0 }));
+      const res = await global.registrarRecebimentoCaderneta(itens, {
+        dataMovimento: opts.data,
+        formaPagamento: opts.forma,
+        origem: opts.origem,
+        descricao: opts.descricao,
+        quiet: true,
+      });
+      if (!res?.ok) throw new Error(res?.error || "Não foi possível confirmar o pagamento.");
+      return;
+    }
     for (const passo of plano) {
       if (passo.aplicar <= 0) continue;
       const line = linhas.find((l) => l.receivableId === passo.id);
@@ -2374,12 +2388,14 @@
   }
 
   function temEntradaNoCaixa(receivableId) {
+    const id = String(receivableId || "");
     return (dados()?.cash || []).some((m) => {
       const t = String(m?.tipo_conta || "").toUpperCase();
       if (t !== "RECEBER" && t !== "ENTRADA") return false;
-      if (String(m.conta_id || "") !== String(receivableId)) return false;
       if (m.excluir_do_saldo === true || m.aprovado_caixa === false) return false;
-      return Number(m.valor || 0) > 0;
+      if (!(Number(m.valor || 0) > 0)) return false;
+      if (String(m.conta_id || "") === id) return true;
+      return id && String(m.descricao || "").includes(id);
     });
   }
 
@@ -2390,40 +2406,87 @@
     const abatido = linhas.reduce((s, l) => s + Number(l.abatimento || 0), 0);
     const saldo = Math.max(0, round(total - abatido));
     const catalog = svc().clientCatalog();
+    const base = linhas[0];
+    const vencVista = vencimentoDaNovaLiberacao("vista", base, base.receivable);
+    const vencFat = vencimentoDaNovaLiberacao("faturado", base, base.receivable);
     const modal = document.getElementById("caixaOpModal") || document.body.appendChild(document.createElement("div"));
     modal.id = "caixaOpModal";
     modal.innerHTML = `<div class="cx-modal-back"><form class="cx-dialog" id="caixaOpFormLibera">
-      <h3>Entrada da liberação</h3>
+      <h3>Cobrança da liberação</h3>
       <p>${esc(linhas.map((l) => rotuloLinha(l)).join(", "))}</p>
+      <p class="cx-note">A liberação não confirma o recebimento. O valor fica na caderneta do RPP até o pagamento ser confirmado.</p>
       <div class="cx-dl">
-        <div><span>Valor</span><strong>${esc(money(total))}</strong></div>
+        <div><span>Valor final</span><strong>${esc(money(total))}</strong></div>
         <div><span>Já recebido</span><strong>${esc(money(abatido))}</strong></div>
         <div><span>Saldo</span><strong>${esc(money(saldo))}</strong></div>
       </div>
       <div class="cx-form">
-        <label class="full">Responsável<select id="cxLibCliente"><option value="">Novo cliente</option>${catalog.map((c) => `<option value="${esc(c.nome)}">${esc(c.nome)}</option>`).join("")}</select></label>
-        <label class="full">Nome<input id="cxLibNome" placeholder="Se for um cliente novo" /></label>
+        <label class="full">RPP<select id="cxLibCliente"><option value="">Novo responsável</option>${catalog.map((c) => `<option value="${esc(c.nome)}">${esc(c.nome)}</option>`).join("")}</select></label>
+        <label class="full">Nome<input id="cxLibNome" placeholder="Se o responsável ainda não estiver cadastrado" /></label>
+        <label>Desconto<input id="cxLibDesconto" type="number" min="0" step="0.01" value="0" /></label>
+        <label>Forma<select id="cxLibForma"><option value="PIX">PIX</option><option value="DINHEIRO">Dinheiro</option><option value="TRANSFERENCIA">Transferência</option><option value="CARTAO">Cartão</option><option value="BOLETO">Boleto</option></select></label>
+        <label>Vencimento<input id="cxLibVenc" type="date" value="${esc(vencVista)}" required /></label>
         <label><input type="radio" name="cxLibModo" value="vista" checked /> À vista</label>
         <label><input type="radio" name="cxLibModo" value="faturado" /> Faturado</label>
       </div>
-      <button type="submit" class="cx-btn">Confirmar entrada</button>
+      <button type="submit" class="cx-btn">Lançar na caderneta</button>
     </form></div>`;
+    document.querySelectorAll('input[name="cxLibModo"]').forEach((radio) => {
+      radio.addEventListener("change", () => {
+        const campo = document.getElementById("cxLibVenc");
+        if (!campo) return;
+        campo.value = radio.value === "faturado" ? vencFat : vencVista;
+      });
+    });
     document.getElementById("caixaOpFormLibera").addEventListener("submit", (ev) => {
       ev.preventDefault();
-      concluirLiberacao(linhas, saldo);
+      const desconto = round(document.getElementById("cxLibDesconto")?.value);
+      if (desconto < 0 || desconto - saldo > 0.009) {
+        alert("O desconto não pode ser negativo nem maior que o saldo.");
+        return;
+      }
+      concluirLiberacao(linhas, saldo, {
+        desconto,
+        forma: document.getElementById("cxLibForma")?.value || "PIX",
+        vencimento: document.getElementById("cxLibVenc")?.value || vencVista,
+      });
     });
     return true;
   }
 
-  async function concluirLiberacao(linhas, saldo) {
+  function distribuirDescontoLiberacao(linhas, desconto) {
+    const regras = regrasLiberacao();
+    const partes = linhas.map((line) => {
+      const restante = regras?.valorALancar
+        ? regras.valorALancar(line.valor, line.abatimento || 0)
+        : saldoLinha(line);
+      return { line, restante: round(restante) };
+    });
+    const total = partes.reduce((s, p) => s + p.restante, 0);
+    let resto = round(desconto);
+    return partes.map((p, index) => {
+      if (!(p.restante > 0) || !(resto > 0)) return { ...p, desconto: 0 };
+      if (index === partes.length - 1) return { ...p, desconto: round(Math.min(p.restante, resto)) };
+      const fatia = total > 0 ? round((desconto * p.restante) / total) : 0;
+      const aplicado = round(Math.min(p.restante, fatia, resto));
+      resto = round(resto - aplicado);
+      return { ...p, desconto: aplicado };
+    });
+  }
+
+  async function concluirLiberacao(linhas, saldo, opts = {}) {
     if (concluirLiberacao._busy) return;
     const modo = document.querySelector('input[name="cxLibModo"]:checked')?.value || "vista";
     const nome = responsavelInformado(linhas);
-    const regras = regrasLiberacao();
     const db = supabase();
     const user = uid();
+    const descontoInformado = round(opts.desconto);
     if (!(saldo > 0)) {
       alert("Não há saldo restante para lançar.");
+      return;
+    }
+    if (descontoInformado < 0 || descontoInformado - saldo > 0.009) {
+      alert("O desconto não pode ser negativo nem maior que o saldo.");
       return;
     }
     if (!nome) {
@@ -2434,105 +2497,68 @@
       alert("Não foi possível gravar o lançamento financeiro. A liberação não foi concluída no Financeiro.");
       return;
     }
+    if (typeof global.ensureReceivablePromotedToContasReceber !== "function") {
+      alert("Não foi possível lançar a cobrança na caderneta.");
+      return;
+    }
     concluirLiberacao._busy = true;
     const botao = document.querySelector("#caixaOpFormLibera button[type='submit']");
     if (botao) botao.disabled = true;
     try {
-      if (modo === "faturado") {
-        if (typeof global.ensureReceivablePromotedToContasReceber !== "function") {
-          throw new Error("Não foi possível lançar o valor em Entradas.");
-        }
-        const contato = contatoDoResponsavel(nome, linhas);
-        for (const line of linhas) {
-          const r = line.receivable || recebivelPorId(line.receivableId);
-          const restante = regras?.valorALancar
-            ? regras.valorALancar(line.valor, line.abatimento || 0)
-            : saldoLinha(line);
-          if (!(restante > 0)) continue;
-          const venc = vencimentoDaNovaLiberacao("faturado", line, r);
-          const promovido = await global.ensureReceivablePromotedToContasReceber(line.receivableId, {
-            silent: true,
-            faturamento: { destinatarioNome: nome, destinatarioContato: contato },
-          });
-          if (!promovido) throw new Error("Não foi possível lançar o valor em Entradas.");
-          const atual = (dados()?.receivables || []).find((x) => String(x.id) === String(line.receivableId)) || r || {};
-          const metaPatch =
-            typeof global.receivablePackObservacoesMeta === "function"
-              ? {
-                  observacoes: global.receivablePackObservacoesMeta(atual, {
-                    pagamento_liberacao: "faturado",
-                    lancamento_liberacao_em: new Date().toISOString(),
-                    responsavel_nome: nome,
-                    vencimento: venc,
-                  }),
-                }
-              : {};
-          let gravado = await db
+      const contato = contatoDoResponsavel(nome, linhas);
+      const forma = opts.forma || "PIX";
+      const partes = distribuirDescontoLiberacao(linhas, descontoInformado);
+      for (const parte of partes) {
+        const line = parte.line;
+        const r = line.receivable || recebivelPorId(line.receivableId);
+        if (!(parte.restante > 0)) continue;
+        const liquido = round(parte.restante - parte.desconto);
+        const venc =
+          opts.vencimento || vencimentoDaNovaLiberacao(modo === "faturado" ? "faturado" : "vista", line, r);
+        const promovido = await global.ensureReceivablePromotedToContasReceber(line.receivableId, {
+          silent: true,
+          faturamento: { destinatarioNome: nome, destinatarioContato: contato },
+        });
+        if (!promovido) throw new Error("Não foi possível lançar a cobrança na caderneta.");
+        const atual = (dados()?.receivables || []).find((x) => String(x.id) === String(line.receivableId)) || r || {};
+        const meta = {
+          pagamento_liberacao: modo === "faturado" ? "faturado" : "vista",
+          modalidade_pagamento: modo === "faturado" ? "faturado" : "vista",
+          lancamento_liberacao_em: new Date().toISOString(),
+          responsavel_nome: nome,
+          vencimento: venc,
+          forma_pagamento: forma,
+          valor_servico: round(parte.restante),
+          valor_faturado: liquido,
+          valor_desconto: round(parte.desconto),
+          valor_recebido: 0,
+          data_origem: dataLiberacaoInformada(line, r),
+        };
+        const metaPatch =
+          typeof global.receivablePackObservacoesMeta === "function"
+            ? { observacoes: global.receivablePackObservacoesMeta(atual, meta) }
+            : {};
+        const corpo = {
+          cobranca_destinatario_nome: nome,
+          cobranca_destinatario_contato: contato,
+          valor: liquido,
+          status: "EM_ABERTO",
+          ...metaPatch,
+        };
+        let gravado = await db.from("receivables").update(corpo).eq("id", line.receivableId).eq("user_id", user);
+        if (gravado.error) {
+          gravado = await db
             .from("receivables")
-            .update({
-              cobranca_destinatario_nome: nome,
-              cobranca_destinatario_contato: contato,
-              ...metaPatch,
-            })
+            .update({ cobranca_destinatario_nome: nome, valor: liquido, status: "EM_ABERTO" })
             .eq("id", line.receivableId)
             .eq("user_id", user);
-          if (gravado.error) {
-            gravado = await db
-              .from("receivables")
-              .update({ cobranca_destinatario_nome: nome })
-              .eq("id", line.receivableId)
-              .eq("user_id", user);
-          }
-          if (gravado.error) throw new Error(gravado.error.message || "Não foi possível lançar o valor em Entradas.");
         }
-        fecharCamadas();
-        if (typeof global.loadReceivables === "function") await global.loadReceivables();
-        filtro = "entradas";
-        pintar();
-        return;
-      }
-      for (const line of linhas) {
-        const r = line.receivable || recebivelPorId(line.receivableId);
-        const atual = r || {};
-        const venc = vencimentoDaNovaLiberacao("vista", line, r);
-        const patch = {};
-        if (typeof global.receivablePackObservacoesMeta === "function") {
-          patch.cobranca_destinatario_nome = nome;
-          patch.responsavel_pagamento = String(atual.responsavel_pagamento || "").startsWith("[[finmeta:")
-            ? atual.responsavel_pagamento
-            : nome;
-          patch.observacoes = global.receivablePackObservacoesMeta(atual, {
-            pagamento_liberacao: "vista",
-            lancamento_liberacao_em: new Date().toISOString(),
-            responsavel_nome: nome,
-            vencimento: venc,
-          });
-        }
-        const meta = await db
-          .from("receivables")
-          .update(patch)
-          .eq("id", line.receivableId)
-          .eq("user_id", user);
-        if (meta.error) throw new Error(meta.error.message || "Não foi possível lançar o recebimento no Caixa.");
-      }
-      await pagarVeiculos(linhas, saldo, {
-        data: today(),
-        forma: "PIX",
-        origem: `À vista · ${nome}`,
-        descricao: `Diárias - ${linhas.map((l) => rotuloLinha(l)).join(", ")} · ${nome}`,
-        requireCash: true,
-      });
-      if (typeof global.loadReceivables === "function") await global.loadReceivables();
-      if (typeof global.loadCash === "function") await global.loadCash();
-      recebivelMap = null;
-      for (const line of linhas) {
-        if (!temEntradaNoCaixa(line.receivableId)) {
-          throw new Error("O recebimento não entrou no Caixa. A liberação financeira não foi concluída.");
-        }
+        if (gravado.error) throw new Error(gravado.error.message || "Não foi possível lançar a cobrança na caderneta.");
       }
       fecharCamadas();
-      filtro = "caixa";
-      pintar();
+      if (typeof global.loadReceivables === "function") await global.loadReceivables();
+      recebivelMap = null;
+      if (typeof global.openPartnerSubview === "function") global.openPartnerSubview("cadernetas");
     } catch (err) {
       alert(err?.message || "Não foi possível concluir o lançamento financeiro.");
       if (botao) botao.disabled = false;
@@ -2626,6 +2652,12 @@
   }
 
   function captura(view) {
+    if (view === "entradas" || view === "receber") {
+      ativo = false;
+      document.getElementById("viewFinanceiro")?.classList.remove("caixa-op-on");
+      if (typeof global.openPartnerSubview === "function") global.openPartnerSubview("cadernetas");
+      return true;
+    }
     if (!TELAS.has(view)) {
       ativo = false;
       document.getElementById("viewFinanceiro")?.classList.remove("caixa-op-on");
@@ -2694,7 +2726,13 @@
       return {
         recebido: caixa.recebido,
         pago: caixa.pago,
-        aReceber: saldoAbertoEntradas(),
+        aReceber: (function saldoCaderneta() {
+          if (global.cadernetaSituacao && typeof global.receivableIsContaReceberFinanceiro === "function") {
+            const fonte = (dados()?.receivables || []).filter((r) => global.receivableIsContaReceberFinanceiro(r));
+            return global.cadernetaSituacao.resumo(fonte).aberto;
+          }
+          return saldoAbertoEntradas();
+        })(),
         aPagar: caixa.aPagar,
         mes: caixa.mes,
       };
