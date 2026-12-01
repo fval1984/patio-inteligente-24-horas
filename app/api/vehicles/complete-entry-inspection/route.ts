@@ -76,7 +76,8 @@ export async function POST(request: NextRequest) {
       | "REGULAR"
       | "DANIFICADO"
       | "SEM_TESTE"
-      | "INEXISTENTE",
+      | "INEXISTENTE"
+      | "AUSENTE",
   }));
 
   if (!items.length) {
