@@ -51,5 +51,6 @@ const escritorios = [
 assert.strictEqual(olho.casarCadastro("Assessoria Lima", "", escritorios), "e1");
 assert.strictEqual(olho.casarCadastro("nome diferente", "81999918484", escritorios), "e1");
 assert.strictEqual(olho.casarCadastro("Lima", "", escritorios), "");
+assert.strictEqual(typeof olho.ligarConsulta, "function");
 
 console.log("olho-de-aguia: ok");
