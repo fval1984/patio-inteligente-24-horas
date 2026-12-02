@@ -11456,7 +11456,7 @@
     <script src="/caderneta-situacao.js?v=20261201cad1"></script>
     <script src="/ficha-consulta-painel.js?v=20261201ficha3"></script>
     <script src="/finance-module.js?v=20261201cad1"></script>
-    <script src="/acerto-parcial.js?v=20261124acerto1"></script>
+    <script src="/acerto-parcial.js?v=20261202pgparcial1"></script>
     <script src="/finance-notas-transporte.js?v=20261111nt1"></script>
     <script src="/payment-receipt.js?v=20261005recibo10"></script>
     <script src="/finance-dashboard.js?v=20260703compare"></script>
@@ -14891,12 +14891,19 @@
           breakdown.diariasTotal = 0;
           breakdown.total = Number(breakdown.taxaRemocao || 0) + Number(breakdown.taxasAdicionais || 0);
         }
-        const valorFechamento = breakdown.total;
+        const recebidoParcial = window.acertoParcial?.resumo
+          ? Number(
+              window.acertoParcial.resumo(closedVehicle, state.receivables || [], new Date(dataSaida), state.cash || []).recebido || 0
+            )
+          : 0;
+        const diariasLiquidas = Math.max(0, Math.round((Number(breakdown.diariasTotal || 0) - recebidoParcial) * 100) / 100);
+        const valorFechamento =
+          Math.round((diariasLiquidas + Number(breakdown.taxaRemocao || 0) + Number(breakdown.taxasAdicionais || 0)) * 100) / 100;
         result.valorFechamento = valorFechamento;
         result.vrpSemCobranca = !(valorFechamento > 0);
         const calcMeta = financeMetaPack(
           {
-            calculo_patio: breakdown,
+            calculo_patio: { ...breakdown, total: valorFechamento, diariasTotal: diariasLiquidas, recebidoParcial },
             aplicar_remocao: hadRemocao,
             origem_modulo: "PATIO_VRP",
             gerado_em: dataSaida,
@@ -14905,7 +14912,9 @@
           },
           result.vrpSemCobranca
             ? "Sem cobrança — valor zerado na saída (VRP)"
-            : `Cobrança automática — ${breakdown.dias} dia(s) × ${formatCurrency(breakdown.valorDiaria)}`
+            : recebidoParcial > 0
+              ? `Cobrança automática — ${breakdown.dias} dia(s) × ${formatCurrency(breakdown.valorDiaria)} · já recebido ${formatCurrency(recebidoParcial)}`
+              : `Cobrança automática — ${breakdown.dias} dia(s) × ${formatCurrency(breakdown.valorDiaria)}`
         );
         const recPatchAguardando = {
           period_end: dataSaida,
@@ -18999,6 +19008,7 @@
         if (t === "REMOVIDO") return "Retirada/remoção confirmada (VRP)";
         if (t === "REMOCAO_SOLICITADA") return "Remoção solicitada";
         if (t === "REMOCAO_DESFEITA") return "Remoção desfeita";
+        if (t === "PAGAMENTO_PARCIAL") return "Pagamento parcial";
         return t
           .replace("LIBERACAO_", "Liberação ")
           .replace("REMocao_", "Remoção ")
@@ -23078,7 +23088,7 @@
               : "";
           const acertoBtn =
             v.status !== "REMOVIDO" && Number(v.valor_diaria) > 0
-              ? `<button class="secondary" data-action="acerto_parcial" data-id="${v.id}">Acerto parcial</button>`
+              ? `<button class="secondary" data-action="acerto_parcial" data-id="${v.id}">Pagamento parcial</button>`
               : "";
           inner = `
               ${acertoBtn}
@@ -27335,6 +27345,7 @@
           pack: typeof financeMetaPack === "function" ? financeMetaPack : null,
           async reload(vehicleId) {
             await loadVehicles();
+            if (typeof loadCash === "function") await loadCash();
             if (!FINANCE_MANUAL_ONLY && typeof loadReceivables === "function") await loadReceivables();
             if (typeof renderVehicles === "function") renderVehicles();
             if (typeof refreshFichaIfOpen === "function") await refreshFichaIfOpen(vehicleId);
@@ -27827,9 +27838,10 @@
           const acertoResumo = window.acertoParcial?.resumo
             ? window.acertoParcial.resumo(vehicle, state.receivables || [], vehicle.data_saida ? new Date(vehicle.data_saida) : new Date(), state.cash || [])
             : null;
-          const pixNum = acertoResumo && acertoResumo.itens.length ? Number(acertoResumo.saldoAberto || 0) : totalNum;
+          const saldoNum = acertoResumo ? Number(acertoResumo.saldoAberto || 0) : totalNum;
+          const pixNum = saldoNum;
           const diariaTxt = Number.isFinite(vd) && vd > 0 ? formatCurrency(vd) : "—";
-          const totalTxt = formatCurrency(totalNum);
+          const totalTxt = formatCurrency(saldoNum);
           const statusTxt = patioConsultaSituacaoLabel(vehicle);
           const chaveKey = normalizeChaveCondicao(vehicle.chave_condicao);
           const chaveMap = {
@@ -27912,7 +27924,7 @@
                 ${vifMetaRow("Quantidade de horas", String(horas))}
                 ${hideMoney ? "" : vifMetaRow("Valor da diária", diariaTxt)}
               </dl>
-              ${hideMoney ? "" : `<p class="vif-total-label">Valor total devido</p><p class="vif-total">${escapeHtml(totalTxt)}</p>`}
+              ${hideMoney ? "" : `<p class="vif-total-label">Saldo devedor</p><p class="vif-total">${escapeHtml(totalTxt)}</p>`}
             </section>
             ${hideMoney || !window.acertoParcial ? "" : window.acertoParcial.fichaHtml(vehicle, state.receivables || [], state.cash || [])}
             ${painelHtml}
@@ -28208,6 +28220,14 @@
                     )} (${status})`;
                   })
                   .join("<br />");
+          const pgResumo = window.acertoParcial?.resumo
+            ? window.acertoParcial.resumo(
+                vehicle,
+                state.receivables || [],
+                vehicle.data_saida ? new Date(vehicle.data_saida) : new Date(),
+                state.cash || []
+              )
+            : null;
 
           fichaResumo.innerHTML = `
           <div class="ficha-placa-visual" style="margin-bottom:10px">${plateVisualHtml(vehicle.placa, "md", true)}</div>
@@ -28221,7 +28241,9 @@
               ? `<br />Responsável pela restituição: ${escapeHtml(vehicle.restituicao_responsavel_nome || "—")}`
               : ""
           }<br />
-          Valor de referência (diárias): ${formatCurrency(calcTotal(vehicle))}<br />
+          Total acumulado das diárias: ${formatCurrency(pgResumo ? pgResumo.bruto : calcTotal(vehicle))}<br />
+          Total recebido: ${formatCurrency(pgResumo ? pgResumo.recebido : 0)}<br />
+          Saldo devedor: ${formatCurrency(pgResumo ? pgResumo.saldo : calcTotal(vehicle))}<br />
           <span class="notice">Cobrança e pagamento: módulo Financeiro (após encerrar o ciclo no pátio).</span><br />
           <span class="notice">Ciclos financeiros:</span><br />
           ${ciclosError ? "<em>Erro ao carregar ciclos.</em>" : ciclosHtml}
