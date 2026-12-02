@@ -1,6 +1,7 @@
 /**
  * Abre o Olho de Águia e lê um print autorizado da consulta.
  * Não acessa arquivos do outro aplicativo.
+ * A câmera fica dentro da tela inicial; o teste ADB não encontrou atalho direto.
  */
 (function olhoDeAguiaModule(global) {
   "use strict";
@@ -10,6 +11,7 @@
   const CHAVE_ID = "ampliguard-olho-dispositivo-id";
   const CHAVE_OK = "ampliguard-olho-dispositivo";
   const CHAVE_RASCUNHO = "ampliguard-olho-rascunho";
+  const CHAVE_CONSULTA = "ampliguard-olho-consulta";
   const VALIDADE_MS = 30 * 60 * 1000;
 
   function fold(value) {
@@ -224,6 +226,106 @@
     return (resultado && resultado.data && resultado.data.text) || "";
   }
 
+  function lerConsulta() {
+    try {
+      const bruto = JSON.parse(sessionStorage.getItem(CHAVE_CONSULTA) || "null");
+      if (!bruto || !bruto.em || Date.now() - Number(bruto.em) > VALIDADE_MS) return null;
+      return bruto;
+    } catch (_e) {
+      return null;
+    }
+  }
+
+  function gravarConsulta(aguardando) {
+    try {
+      sessionStorage.setItem(CHAVE_CONSULTA, JSON.stringify({ em: Date.now(), aguardando: !!aguardando }));
+    } catch (_e) {
+      /* a página aberta segue o fluxo */
+    }
+  }
+
+  function limparConsulta() {
+    try {
+      sessionStorage.removeItem(CHAVE_CONSULTA);
+    } catch (_e) {
+      /* segue sem marca de espera */
+    }
+  }
+
+  function ligarConsulta(opcoes) {
+    const botao = document.getElementById("olhoDeAguiaConsultaBtn");
+    const arquivo = document.getElementById("olhoDeAguiaConsultaArquivo");
+    if (!botao || !arquivo || botao.dataset.olhoLigado === "1") return;
+    botao.dataset.olhoLigado = "1";
+    const ctx = opcoes || {};
+
+    function aviso(texto) {
+      if (typeof ctx.aviso === "function") ctx.aviso(texto || "");
+    }
+
+    function podeMostrar() {
+      if (!android()) return false;
+      if (dispositivoAutorizado()) return true;
+      return typeof ctx.ehAdmin === "function" && ctx.ehAdmin();
+    }
+
+    function atualizarConsulta() {
+      const mostra = podeMostrar();
+      botao.classList.toggle("hidden", !mostra);
+      if (!mostra) {
+        aviso("");
+        return;
+      }
+      const marca = lerConsulta();
+      if (marca && marca.aguardando) {
+        aviso("Volte do Olho de Águia e toque de novo no botão para importar o print da consulta.");
+      }
+    }
+
+    async function importar(file) {
+      botao.disabled = true;
+      aviso("Lendo o print da consulta…");
+      try {
+        const texto = await textoDaImagem(file);
+        const lido = lerTexto(texto);
+        const ret = typeof ctx.aoLer === "function" ? ctx.aoLer(lido) : null;
+        limparConsulta();
+        aviso(ret && ret.mensagem ? ret.mensagem : "Consulta importada. Confira os dados antes de salvar.");
+      } catch (err) {
+        aviso(err && err.message ? err.message : "Não foi possível ler o print.");
+      } finally {
+        botao.disabled = false;
+        arquivo.value = "";
+      }
+    }
+
+    botao.addEventListener("click", () => {
+      if (!podeMostrar()) return;
+      if (!dispositivoAutorizado()) autorizarDispositivo();
+      const marca = lerConsulta();
+      if (marca && marca.aguardando) {
+        arquivo.click();
+        return;
+      }
+      gravarConsulta(true);
+      aviso("O Olho de Águia vai abrir. Faça a consulta na câmera e volte com um print da tela.");
+      abrirAplicativo();
+    });
+    arquivo.addEventListener("change", () => {
+      const file = arquivo.files && arquivo.files[0];
+      if (file) importar(file);
+    });
+    arquivo.addEventListener("cancel", () => {
+      limparConsulta();
+      aviso("Print não importado. Toque em Olho de Águia para abrir o aplicativo de novo.");
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") atualizarConsulta();
+    });
+    api.atualizarConsulta = atualizarConsulta;
+    atualizarConsulta();
+  }
+
   function ligar(opcoes) {
     const botao = document.getElementById("olhoDeAguiaBtn");
     const status = document.getElementById("olhoDeAguiaStatus");
@@ -384,6 +486,8 @@
     autorizarDispositivo,
     abrirAplicativo,
     ligar,
+    ligarConsulta,
+    atualizarConsulta() {},
     atualizar() {},
     restaurarRascunho() {},
     limparRascunho,
