@@ -8031,8 +8031,6 @@
                     aria-label="Placa do veículo"
             />
             <button type="submit" id="plateSearchOk">OK</button>
-            <button type="button" class="secondary hidden" id="olhoDeAguiaConsultaBtn">Olho de Águia</button>
-            <input id="olhoDeAguiaConsultaArquivo" class="hidden" type="file" accept="image/*" />
           </div>
           <div class="header-plate-search-secondary">
             <button type="button" class="secondary" id="goDashboardFromPlate">Início</button>
@@ -11512,7 +11510,6 @@
     <script src="/parceiro-caderneta.js?v=20261117cad1"></script>
     <script src="/patio-extrato-service.js?v=20261105resumo2"></script>
     <script src="/patio-extrato-ui.js?v=20261124placa1"></script>
-    <script src="/olho-de-aguia.js?v=20261202olho2"></script>
     <script src="/contatos-avulsos.js?v=20261117avulso1"></script>
     <script>
       const supabaseUrl = "https://mgnfuwlbvwarmjtiwsdh.supabase.co";
@@ -18997,9 +18994,6 @@
       }
 
       function applyRegisteredUserGreeting() {
-        if (window.olhoDeAguia && typeof window.olhoDeAguia.atualizarConsulta === "function") {
-          window.olhoDeAguia.atualizarConsulta();
-        }
         const text = formatOpsUserGreeting(state.user?.email || "");
         document.querySelectorAll(".js-user-ops-greeting").forEach((el) => {
           el.textContent = text;
@@ -28940,95 +28934,6 @@
         if (labelActions) labelActions.classList.toggle("hidden", !(mode === "edit" || mode === "cr"));
         vehicleModal.classList.remove("hidden");
       }
-
-      function catalogoFinanceirasOlho() {
-        const norm = window.normalizePartnerTipo || (window.partnersCadastroService && window.partnersCadastroService.normalizePartnerTipo);
-        return (state.partners || [])
-          .filter((p) => {
-            const tipo = norm ? norm(p.tipo) : String(p.tipo || "").toUpperCase();
-            return tipo === "INSTITUICAO_FINANCEIRA" || tipo === "FINANCEIRA";
-          })
-          .map((p) => ({ id: p.id, nome: p.nome || "", telefone: p.telefone || p.phone || "", whatsapp: p.whatsapp || "" }));
-      }
-
-      function catalogoEscritoriosOlho() {
-        return (state.advocacyOffices || []).map((o) => ({
-          id: o.id,
-          nome: o.name || o.nome || "",
-          telefone: o.phone || "",
-          whatsapp: o.whatsapp || "",
-        }));
-      }
-
-      function preencherRegistroComOlho(lido) {
-        const preenchidos = [];
-        const vazio = (id, valor, nome) => {
-          const el = document.getElementById(id);
-          if (!el || !String(valor || "").trim() || String(el.value || "").trim()) return;
-          el.value = valor;
-          el.dispatchEvent(new Event("input", { bubbles: true }));
-          el.dispatchEvent(new Event("change", { bubbles: true }));
-          preenchidos.push(nome);
-        };
-        vazio("vehicleBrand", lido.marca, "marca");
-        vazio("vehicleModel", lido.modelo, "modelo");
-        vazio("vehicleColor", lido.cor, "cor");
-        const financeiraId = window.olhoDeAguia.casarCadastro(lido.financeira, lido.telefone, catalogoFinanceirasOlho());
-        const fin = document.getElementById("vehicleFinanceira");
-        if (financeiraId && fin && !String(fin.value || "").trim() && [...fin.options].some((o) => o.value === String(financeiraId))) {
-          fin.value = String(financeiraId);
-          fin.dispatchEvent(new Event("change", { bubbles: true }));
-          preenchidos.push("financeira");
-        }
-        const escritorioId = window.olhoDeAguia.casarCadastro(lido.escritorio, lido.telefone, catalogoEscritoriosOlho());
-        const esc = document.getElementById("vehicleAdvocacyOfficeId");
-        if (escritorioId && esc && !String(esc.value || "").trim()) {
-          setVehicleAdvocacyOfficeField(escritorioId);
-          preenchidos.push("escritório");
-        }
-        if (typeof refreshVehiclePlatePreviewInput === "function") refreshVehiclePlatePreviewInput();
-        const faltas = [];
-        if (lido.financeira && !financeiraId) faltas.push("financeira");
-        if (lido.escritorio && !escritorioId) faltas.push("escritório");
-        return { preenchidos, faltas };
-      }
-
-      if (window.olhoDeAguia && typeof window.olhoDeAguia.ligarConsulta === "function") {
-        window.olhoDeAguia.ligarConsulta({
-          ehAdmin: () => isSystemManagerUser(),
-          aviso: (texto) => setPlateSearchHints(texto || "", !!texto),
-          aoLer: (lido) => {
-            const placa = String(lido.placa || "").trim().toUpperCase();
-            if (!placa) {
-              return { mensagem: "Não identifiquei a placa neste print. Digite a placa ou tente outro print da consulta." };
-            }
-            if (plateFilter) {
-              plateFilter.value = placa;
-              plateFilter.dispatchEvent(new Event("input", { bubbles: true }));
-            }
-            const norm = normalizePlateSearch(placa.toLowerCase());
-            const matches = findVehiclesByPlateNorm(norm);
-            if (matches.length) {
-              applyPlateSearchFromDashboard();
-              return { mensagem: "Placa " + placa + " já cadastrada. A ficha foi aberta." };
-            }
-            if (isVisualizador || isVistoriador) {
-              applyPlateSearchFromDashboard();
-              return { mensagem: "Placa " + placa + " não está cadastrada." };
-            }
-            openOriginalVehicleRegisterFromConsulta(placa);
-            const extra = preencherRegistroComOlho(lido);
-            const partes = ["Registro aberto com a placa " + placa + "."];
-            if (extra.preenchidos.length) partes.push("Também preenchido: " + extra.preenchidos.join(", ") + ".");
-            if (extra.faltas.length) partes.push(extra.faltas.join(" e ") + " lido sem cadastro correspondente. Escolha na lista.");
-            partes.push("Confira e complete antes de salvar.");
-            return { mensagem: partes.join(" ") };
-          },
-        });
-      }
-
-
-
 
       let financeDashUiBound = false;
 
