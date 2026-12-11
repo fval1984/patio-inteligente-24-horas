@@ -7226,7 +7226,7 @@
     if (view === "recorrentes") return "pagar";
     if (view === "diarias") return "em_patio";
     if (view === "historico") return "caixa";
-    if (view === "dashboard") return "cobrancas";
+    if (view === "visao" || view === "visao_geral") return "dashboard";
     if (view === "conferir_pix") return "pix";
     if (view === "movimentacoes") return "caixa";
     if (view === "configuracoes") return "cadastros";
@@ -7337,6 +7337,7 @@
     }
     const root = financeRoot();
     if (root) {
+      root.classList.toggle("fin-visao-geral-on", resolved === "dashboard");
       FINANCE_SUBVIEWS.forEach((sub) => {
         const panel = root.querySelector(`.finance-subview[data-finance-subview="${sub}"]`);
         if (!panel) return;
@@ -7348,8 +7349,30 @@
         btn.classList.toggle("active", btn.getAttribute("data-finance-subview-btn") === resolved);
       });
     }
-    if (typeof window.financeCaixaHub?.mount === "function") window.financeCaixaHub.mount();
-    if (typeof window.financeCaixaHub?.syncFromView === "function") window.financeCaixaHub.syncFromView(resolved);
+    const titleEl = document.getElementById("finModuleTitle");
+    const subtitleEl = document.getElementById("finModuleSubtitle");
+    if (resolved === "dashboard") {
+      if (titleEl) titleEl.textContent = "Financeiro";
+      if (subtitleEl) subtitleEl.textContent = "Controle de receitas, despesas e caixa da Ampliguard.";
+    } else if (resolved === "pagar") {
+      if (titleEl) titleEl.textContent = view === "recorrentes" || finPagarTipo === "recorrente" ? "Despesas recorrentes" : "Saídas";
+      if (subtitleEl) subtitleEl.textContent = "Contas a pagar e despesas do período.";
+    } else if (resolved === "caixa") {
+      if (titleEl) titleEl.textContent = "Caixa";
+      if (subtitleEl) subtitleEl.textContent = "Movimentações e saldo do caixa.";
+    } else if (resolved === "relatorios") {
+      if (titleEl) titleEl.textContent = "Relatórios";
+      if (subtitleEl) subtitleEl.textContent = "Consultas e exportações financeiras.";
+    } else if (resolved === "cobrancas" || resolved === "aguardando") {
+      if (titleEl) titleEl.textContent = "Cobranças";
+      if (subtitleEl) subtitleEl.textContent = "A faturar, faturas emitidas e pagamentos recebidos.";
+    }
+    const hub = document.getElementById("finCaixaHub");
+    if (hub) hub.classList.toggle("hidden", resolved === "dashboard" || resolved === "relatorios");
+    if (resolved !== "dashboard" && typeof window.financeCaixaHub?.mount === "function") window.financeCaixaHub.mount();
+    if (resolved !== "dashboard" && typeof window.financeCaixaHub?.syncFromView === "function") {
+      window.financeCaixaHub.syncFromView(resolved);
+    }
     if (opts.skipRender) return;
     financePopulateFinanceRppFilters();
     if (resolved === "caixa") {

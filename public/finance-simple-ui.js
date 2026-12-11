@@ -61,8 +61,26 @@
   }
 
   function opsDashState() {
-    if (!global.finOpsDash) global.finOpsDash = { period: "month", customFrom: "", customTo: "" };
-    return global.finOpsDash;
+    if (!global.finOpsDash) {
+      global.finOpsDash = {
+        period: "month",
+        customFrom: "",
+        customTo: "",
+        screen: "home",
+        receberSituacao: "todos",
+        receberVencimento: "todos",
+        receberBusca: "",
+        receberPage: 1,
+        saldoVisivel: true,
+      };
+    }
+    const st = global.finOpsDash;
+    if (st.receberSituacao == null) st.receberSituacao = "todos";
+    if (st.receberVencimento == null) st.receberVencimento = "todos";
+    if (st.receberBusca == null) st.receberBusca = "";
+    if (!st.receberPage) st.receberPage = 1;
+    if (st.saldoVisivel == null) st.saldoVisivel = true;
+    return st;
   }
 
   function opsDashRange() {
@@ -191,6 +209,130 @@
     </section>`;
   }
 
+  function weekBucketsForRange(range) {
+    const from = range.from;
+    const to = range.to;
+    const start = new Date(`${from}T12:00:00`);
+    const end = new Date(`${to}T12:00:00`);
+    const weeks = [];
+    let cursor = new Date(start);
+    let idx = 1;
+    while (cursor <= end && weeks.length < 6) {
+      const wFrom = ymdFromDate(cursor);
+      const wEnd = new Date(cursor);
+      wEnd.setDate(wEnd.getDate() + 6);
+      if (wEnd > end) wEnd.setTime(end.getTime());
+      const wTo = ymdFromDate(wEnd);
+      weeks.push({ key: `w${idx}`, label: `Sem ${idx}`, from: wFrom, to: wTo, in: 0, out: 0 });
+      cursor.setDate(cursor.getDate() + 7);
+      idx += 1;
+    }
+    if (!weeks.length) weeks.push({ key: "w1", label: "Sem 1", from, to, in: 0, out: 0 });
+    const movs = cashInRange(from, to);
+    movs.forEach((mov) => {
+      const ymd = movYmd(mov);
+      if (!ymd) return;
+      const week = weeks.find((w) => ymd >= w.from && ymd <= w.to);
+      if (!week) return;
+      const v = movValor(mov);
+      if (isEntrada(mov)) week.in += v;
+      else if (isSaida(mov)) week.out += v;
+    });
+    return weeks;
+  }
+
+  function weekChartHtml(range) {
+    const weeks = weekBucketsForRange(range);
+    const max = Math.max(1, ...weeks.flatMap((w) => [w.in, w.out]));
+    const bars = weeks
+      .map((w) => {
+        const hIn = Math.round((w.in / max) * 100);
+        const hOut = Math.round((w.out / max) * 100);
+        return `<div class="fin-ops-bar">
+          <div class="fin-ops-bar-pair">
+            <i class="fin-ops-bar-in" style="height:${hIn}%" title="Entradas ${esc(money(w.in))}"></i>
+            <i class="fin-ops-bar-out" style="height:${hOut}%" title="Saídas ${esc(money(w.out))}"></i>
+          </div>
+          <span>${esc(w.label)}</span>
+        </div>`;
+      })
+      .join("");
+    return `<section class="fin-vg-chart fin-act-panel">
+      <div class="fin-vg-panel-head">
+        <h3>Fluxo de caixa</h3>
+        <span class="notice" style="margin:0">${esc(range.label)}</span>
+      </div>
+      <div class="fin-ops-legend"><span><i class="fin-ops-dot fin-ops-dot--in"></i> Entradas</span><span><i class="fin-ops-dot fin-ops-dot--out"></i> Saídas</span></div>
+      <div class="fin-ops-bars">${bars}</div>
+    </section>`;
+  }
+
+  function statusTone(status) {
+    const s = String(status || "");
+    if (/recebido|pago/i.test(s)) return "ok";
+    if (/vencido|atrasado/i.test(s)) return "late";
+    return "due";
+  }
+
+  function formatDue(ymd) {
+    if (!ymd) return "—";
+    if (typeof formatDate === "function") return formatDate(ymd);
+    const [y, m, d] = String(ymd).split("-");
+    return d && m && y ? `${d}/${m}/${y}` : ymd;
+  }
+
+  function isRecorrentePayable(p) {
+    if (!p) return false;
+    const modo = String(p.modo || p.tipo_lancamento || p.tipo || p.recorrencia || "").toUpperCase();
+    if (/RECORRENTE|MENSAL/.test(modo)) return true;
+    if (p.recorrente === true || p.recorrente_ativo === true) return true;
+    const meta = String(p.observacoes || p.descricao || "");
+    return /RECORRENTE|MENSALISTA/i.test(meta);
+  }
+
+  function recorrentesAtivas() {
+    const payables = global.state?.payables || [];
+    const list = payables
+      .filter((p) => isRecorrentePayable(p))
+      .filter((p) => {
+        const st = String(p.status || "").toUpperCase();
+        return st !== "PAGO" && st !== "CANCELADO";
+      });
+    const byName = new Map();
+    list.forEach((p) => {
+      const nome = p.fornecedor || p.descricao || p.categoria || "Despesa";
+      const key = String(nome).toLowerCase();
+      if (!byName.has(key)) byName.set(key, p);
+    });
+    if (byName.size) return [...byName.values()].slice(0, 6);
+    const contacts = global.state?.financeContacts || global.state?.finContacts || [];
+    return (contacts || [])
+      .filter((c) => c && (c.recorrente_ativo || c.recorrente))
+      .slice(0, 6)
+      .map((c) => ({
+        fornecedor: c.nome || c.razao_social || "Contato",
+        valor: Number(c.valor_padrao || c.valor || 0),
+        dia: c.dia_vencimento || c.dia || "",
+        status: "Ativa",
+        _contact: true,
+      }));
+  }
+
+  function kpiCard({ label, valueHtml, value, meta, goto, tone, id, trailingHtml }) {
+    const go = goto ? ` data-fin-simple-goto="${esc(goto)}"` : "";
+    const toneCls = tone ? ` fin-vg-kpi--${esc(tone)}` : "";
+    const idAttr = id ? ` data-fin-vg-kpi="${esc(id)}"` : "";
+    const shown = valueHtml != null ? valueHtml : esc(value || "");
+    return `<div class="fin-vg-kpi${toneCls}" role="button" tabindex="0"${go}${idAttr}>
+      <span class="fin-vg-kpi-label">${esc(label)}</span>
+      <div class="fin-vg-kpi-value-row">
+        <strong class="fin-vg-kpi-value">${shown}</strong>
+        ${trailingHtml || ""}
+      </div>
+      ${meta ? `<small class="fin-vg-kpi-meta">${esc(meta)}</small>` : ""}
+    </div>`;
+  }
+
   function card(label, value, hint, goto, extraClass) {
     const go = goto ? ` data-fin-simple-goto="${esc(goto)}"` : "";
     const cls = extraClass ? ` fin-simple-card--${esc(extraClass)}` : "";
@@ -255,23 +397,24 @@
     }
 
     const m = ctx?.metrics || (typeof global.financeMetrics === "function" ? global.financeMetrics() : {});
-    const recs = contasReceberAbertas();
+    const recsAll = contasReceberAbertas();
     const today = todayYmd();
-    const vencidos = recs.filter((r) => statusReceber(r) === "Vencido" || statusReceber(r) === "Atrasado");
-    const aReceberOnly = recs.filter((r) => statusReceber(r) !== "Vencido" && statusReceber(r) !== "Atrasado");
-    const vencidoVal = vencidos.reduce((s, r) => s + Number(r.valor || 0), 0);
-    const aFaturarList =
-      typeof receivableIsAguardandoFaturamentoFinanceiro === "function"
-        ? (global.state?.receivables || []).filter((r) => receivableIsAguardandoFaturamentoFinanceiro(r))
-        : [];
-    const aFaturarVal = aFaturarList.reduce((s, r) => s + Number(r.valor || 0), 0);
     const st = opsDashState();
     const range = opsDashRange();
     const movs = cashInRange(range.from, range.to);
     const fluxo = cashTotals(movs);
     const fmt = ctx?.formatCurrency || money;
-    const aReceberVal = aReceberOnly.reduce((s, r) => s + Number(r.valor || 0), 0);
-    const saldoPeriodo = Number(fluxo.entradas || 0) - Number(fluxo.saidas || 0);
+    const totalReceber = Number(m.totalReceber != null ? m.totalReceber : recsAll.reduce((s, r) => s + Number(r.valor || 0), 0));
+    const totalPagar = Number(m.totalPagar || 0);
+    const receitas = Number(fluxo.entradas || m.recebidoMes || 0);
+    const despesas = Number(fluxo.saidas || m.despesasMes || 0);
+    const saldo = Number(m.saldo != null ? m.saldo : fluxo.saldo || 0);
+    const resultado = receitas - despesas;
+    const payablesAbertas =
+      typeof global.financePayablesAbertas === "function"
+        ? global.financePayablesAbertas()
+        : (global.state?.payables || []).filter((p) => String(p.status || "").toUpperCase() !== "PAGO");
+
     const periods = [
       ["today", "Hoje"],
       ["month", "Este mês"],
@@ -285,18 +428,14 @@
       )
       .join("");
     const customHidden = st.period === "custom" ? "" : " hidden";
-    const recVenceHoje = recs.filter((r) => dueReceber(r) === today);
-    const hojeVal = recVenceHoje.reduce((s, r) => s + Number(r.valor || 0), 0);
-    const attn = [];
-    if (vencidos.length) attn.push(attentionItem("red", "Títulos vencidos", vencidos.length, vencidoVal, "receber:vencidos"));
-    if (recVenceHoje.length) attn.push(attentionItem("yellow", "Títulos vencem hoje", recVenceHoje.length, hojeVal, "receber:hoje"));
-    if (recs.length) attn.push(attentionItem("blue", "Títulos aguardando recebimento", recs.length, aReceberVal, "receber:todos"));
-
-    const periodBar = `<div class="fin-act-chips fin-ops-period" aria-label="Período">${periodBtns}</div>
+    const periodBar = `<div class="fin-vg-period-row">
+        <div class="fin-act-chips fin-ops-period" aria-label="Período">${periodBtns}</div>
         <div class="fin-ops-custom${customHidden}">
           <label>De <input type="date" id="finOpsCustomFrom" value="${esc(st.customFrom || range.from)}" /></label>
           <label>Até <input type="date" id="finOpsCustomTo" value="${esc(st.customTo || range.to)}" /></label>
-        </div>`;
+        </div>
+        <span class="fin-vg-period-label">Período: ${esc(range.label)}</span>
+      </div>`;
 
     if (st.screen === "recebidos" || st.screen === "saidas" || st.screen === "fluxo") {
       root.innerHTML = `<div class="fin-simple-dash fin-ops-dash">
@@ -307,30 +446,224 @@
       return;
     }
 
+    const saldoTxt = st.saldoVisivel ? fmt(saldo) : "••••••";
+    const kpis = `
+      <div class="fin-vg-kpis" aria-label="Indicadores financeiros">
+        ${kpiCard({
+          label: "Saldo do Caixa",
+          value: saldoTxt,
+          trailingHtml: `<span class="fin-vg-eye" data-fin-vg-toggle-saldo role="button" tabindex="0" aria-label="${st.saldoVisivel ? "Ocultar saldo" : "Mostrar saldo"}">${st.saldoVisivel ? "👁" : "👁‍🗨"}</span>`,
+          meta: "Entradas − saídas",
+          goto: "caixa",
+          tone: "cash",
+          id: "saldo",
+        })}
+        ${kpiCard({
+          label: "Total a Receber",
+          value: fmt(totalReceber),
+          meta: `${recsAll.length} cobrança(s)`,
+          goto: "receber:todos",
+          tone: "in",
+        })}
+        ${kpiCard({
+          label: "Total a Pagar",
+          value: fmt(totalPagar),
+          meta: `${payablesAbertas.length} despesa(s)`,
+          goto: "pagar",
+          tone: "out",
+        })}
+        ${kpiCard({
+          label: "Receitas (Recebidas)",
+          value: fmt(receitas),
+          meta: range.label,
+          goto: "tela:recebidos",
+          tone: "paid",
+        })}
+        ${kpiCard({
+          label: "Despesas (Pagas)",
+          value: fmt(despesas),
+          meta: range.label,
+          goto: "tela:saidas",
+          tone: "pay",
+        })}
+        ${kpiCard({
+          label: "Resultado do Período",
+          value: fmt(resultado),
+          meta: "Receitas − despesas",
+          goto: "tela:fluxo",
+          tone: resultado < 0 ? "neg" : "result",
+        })}
+      </div>`;
+
+    const tabs = `<div class="fin-vg-tabs" role="tablist" aria-label="Atalhos financeiros">
+        <div class="fin-vg-tab" role="button" tabindex="0" data-fin-simple-goto="receber:todos"><span class="fin-vg-tab-ico" aria-hidden="true">↓</span> Entradas</div>
+        <div class="fin-vg-tab" role="button" tabindex="0" data-fin-simple-goto="pagar"><span class="fin-vg-tab-ico" aria-hidden="true">↑</span> Saídas</div>
+        <div class="fin-vg-tab" role="button" tabindex="0" data-fin-simple-goto="caixa"><span class="fin-vg-tab-ico" aria-hidden="true">▣</span> Caixa</div>
+      </div>`;
+
+    let rows = [...recsAll];
+    const q = String(st.receberBusca || "").trim().toLowerCase();
+    if (q) {
+      rows = rows.filter((r) => {
+        const vehicle = (global.state?.vehicles || []).find((v) => String(v.id) === String(r.vehicle_id || ""));
+        const ident = typeof global.financeReceivableDevedorIdentity === "function" ? global.financeReceivableDevedorIdentity(r) : null;
+        const blob = [vehicle?.placa, ident?.nome, r.descricao, r.observacoes, statusReceber(r)].join(" ").toLowerCase();
+        return blob.includes(q);
+      });
+    }
+    if (st.receberSituacao === "recebido") rows = rows.filter((r) => /recebido|pago/i.test(statusReceber(r)));
+    else if (st.receberSituacao === "a_vencer") rows = rows.filter((r) => /a vencer|em aberto|pendente/i.test(statusReceber(r)));
+    else if (st.receberSituacao === "vencido") rows = rows.filter((r) => /vencido|atrasado/i.test(statusReceber(r)));
+    if (st.receberVencimento === "hoje") rows = rows.filter((r) => dueReceber(r) === today);
+    else if (st.receberVencimento === "7d") {
+      const lim = addDays(today, 7);
+      rows = rows.filter((r) => {
+        const d = dueReceber(r);
+        return d && d >= today && d <= lim;
+      });
+    } else if (st.receberVencimento === "mes") {
+      const ym = today.slice(0, 7);
+      rows = rows.filter((r) => String(dueReceber(r) || "").startsWith(ym));
+    }
+    rows.sort((a, b) => String(dueReceber(a) || "").localeCompare(String(dueReceber(b) || "")));
+    const pageSize = 8;
+    const pages = Math.max(1, Math.ceil(rows.length / pageSize));
+    if (st.receberPage > pages) st.receberPage = pages;
+    if (st.receberPage < 1) st.receberPage = 1;
+    const pageRows = rows.slice((st.receberPage - 1) * pageSize, st.receberPage * pageSize);
+    const tableBody = pageRows.length
+      ? pageRows
+          .map((r) => {
+            const vehicle = (global.state?.vehicles || []).find((v) => String(v.id) === String(r.vehicle_id || ""));
+            const ident = typeof global.financeReceivableDevedorIdentity === "function" ? global.financeReceivableDevedorIdentity(r) : null;
+            const status = statusReceber(r);
+            const tone = statusTone(status);
+            const desc =
+              stripMeta(r.descricao || r.observacoes || "") ||
+              (vehicle ? [vehicle.marca, vehicle.modelo].filter(Boolean).join(" ") : "") ||
+              "Cobrança";
+            const nfRaw = r.nota_fiscal || r.nfse || r.numero_nf || "";
+            const nf = nfRaw
+              ? `<span class="fin-vg-nf fin-vg-nf--ok">Emitida</span>`
+              : `<span class="fin-vg-nf fin-vg-nf--pending">Pendente</span>`;
+            const placa = vehicle?.placa || "—";
+            const placaCell = vehicle?.id
+              ? `<button type="button" class="vp-plate-open vp-plate-open--text" data-open-vehicle="${esc(vehicle.id)}">${esc(placa)}</button>`
+              : esc(placa);
+            return `<tr>
+              <td data-label="Vencimento">${esc(formatDue(dueReceber(r)))}</td>
+              <td data-label="Placa">${placaCell}</td>
+              <td data-label="Cliente / Responsável">${esc(ident?.nome || "—")}</td>
+              <td data-label="Descrição">${esc(desc)}</td>
+              <td data-label="Valor">${esc(fmt(r.valor))}</td>
+              <td data-label="Nota Fiscal">${nf}</td>
+              <td data-label="Status"><span class="fin-vg-status fin-vg-status--${tone}">${esc(status || "—")}</span></td>
+              <td data-label="Ações"><button type="button" class="secondary" data-fin-open-recebimento="${esc(r.id)}">Abrir</button></td>
+            </tr>`;
+          })
+          .join("")
+      : `<tr><td colspan="8" class="notice">Nenhuma cobrança encontrada com os filtros atuais.</td></tr>`;
+
+    const pageBtns = Array.from({ length: pages }, (_, i) => i + 1)
+      .filter((p) => pages <= 5 || p === 1 || p === pages || Math.abs(p - st.receberPage) <= 1)
+      .map(
+        (p) =>
+          `<button type="button" class="fin-vg-page${p === st.receberPage ? " is-active" : ""}" data-fin-vg-page="${p}">${p}</button>`
+      )
+      .join("");
+
+    const receberPanel = `<section class="fin-vg-receber fin-act-panel">
+        <div class="fin-vg-panel-head">
+          <div>
+            <h3>Contas a receber (Entradas)</h3>
+            <p class="notice" style="margin:4px 0 0">Títulos em aberto e cobranças do pátio no período selecionado.</p>
+          </div>
+          <div class="fin-vg-panel-actions">
+            <button type="button" class="secondary" data-fin-simple-goto="receber:todos">Exportar / ver todas</button>
+            <button type="button" data-fin-simple-goto="cobrancas">+ Nova cobrança (do Pátio)</button>
+          </div>
+        </div>
+        <div class="fin-vg-filters">
+          <input type="search" id="finVgReceberBusca" value="${esc(st.receberBusca)}" placeholder="Buscar por placa, cliente ou descrição..." autocomplete="off" />
+          <select id="finVgReceberSituacao" aria-label="Situação">
+            <option value="todos"${st.receberSituacao === "todos" ? " selected" : ""}>Situação: Todas</option>
+            <option value="a_vencer"${st.receberSituacao === "a_vencer" ? " selected" : ""}>A vencer</option>
+            <option value="vencido"${st.receberSituacao === "vencido" ? " selected" : ""}>Vencido</option>
+            <option value="recebido"${st.receberSituacao === "recebido" ? " selected" : ""}>Recebido</option>
+          </select>
+          <select id="finVgReceberVencimento" aria-label="Vencimento">
+            <option value="todos"${st.receberVencimento === "todos" ? " selected" : ""}>Vencimento: Todos</option>
+            <option value="hoje"${st.receberVencimento === "hoje" ? " selected" : ""}>Vence hoje</option>
+            <option value="7d"${st.receberVencimento === "7d" ? " selected" : ""}>Próximos 7 dias</option>
+            <option value="mes"${st.receberVencimento === "mes" ? " selected" : ""}>Este mês</option>
+          </select>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Vencimento</th><th>Placa</th><th>Cliente / Responsável</th><th>Descrição do Serviço</th>
+                <th>Valor</th><th>Nota Fiscal</th><th>Status</th><th>Ações</th>
+              </tr>
+            </thead>
+            <tbody>${tableBody}</tbody>
+          </table>
+        </div>
+        <div class="fin-vg-pager">
+          <span>${rows.length} registro(s)</span>
+          <div class="fin-vg-pages">${pageBtns}</div>
+        </div>
+      </section>`;
+
+    const recorrentes = recorrentesAtivas();
+    const recorrentesHtml = recorrentes.length
+      ? `<ul class="fin-vg-rec-list">${recorrentes
+          .map((p) => {
+            const nome = p.fornecedor || p.descricao || "Despesa";
+            const dia = p.dia || (dueReceber(p) ? String(dueReceber(p)).slice(8, 10) : "") || "—";
+            const valor = Number(p.valor || 0);
+            return `<li>
+              <div>
+                <strong>${esc(nome)}</strong>
+                <span>Todo dia ${esc(dia)}</span>
+              </div>
+              <div class="fin-vg-rec-right">
+                <strong>${esc(fmt(valor))}</strong>
+                <span class="fin-vg-status fin-vg-status--ok">Ativa</span>
+              </div>
+            </li>`;
+          })
+          .join("")}</ul>`
+      : `<p class="notice" style="margin:0">Nenhuma despesa recorrente ativa encontrada.</p>`;
+
+    const aside = `<aside class="fin-vg-aside">
+        <section class="fin-act-panel">
+          <h3>Ações rápidas</h3>
+          <div class="fin-vg-quick">
+            <button type="button" data-fin-simple-goto="pagar">+ Lançar despesa (saída)</button>
+            <button type="button" class="secondary" data-fin-simple-goto="recorrentes">Cadastrar despesa recorrente</button>
+            <button type="button" class="secondary" data-fin-simple-goto="receber:todos">Novo recebimento (entrada)</button>
+          </div>
+        </section>
+        <section class="fin-act-panel">
+          <div class="fin-vg-panel-head">
+            <h3>Despesas recorrentes</h3>
+            <button type="button" class="secondary" data-fin-simple-goto="recorrentes">Ver todas</button>
+          </div>
+          ${recorrentesHtml}
+        </section>
+        ${weekChartHtml(range)}
+      </aside>`;
+
     root.innerHTML = `
-      <div class="fin-simple-dash fin-ops-dash">
+      <div class="fin-vg fin-simple-dash">
         ${periodBar}
-        <p class="notice" style="margin:0 0 12px">A faturar, a receber e vencidos não se somam entre si. Recebido usa só o que entrou no caixa no período ${esc(range.label)}. Liberar ou remover o veículo não quita o título.</p>
-        <div class="fin-simple-grid fin-ops-kpis">
-          ${card("A faturar", fmt(aFaturarVal), `${aFaturarList.length} ciclo(s) encerrado(s)`, "aguardando", "recv")}
-          ${card("A receber", fmt(aReceberVal), `${aReceberOnly.length} título(s) em dia`, "receber:todos", "in")}
-          ${card("Recebidos", fmt(fluxo.entradas), "Entrou no caixa no período", "tela:recebidos", "saldo")}
-          ${card("Vencidos", fmt(vencidoVal), `${vencidos.length} título(s) atrasado(s)`, "receber:vencidos", "late")}
+        ${kpis}
+        ${tabs}
+        <div class="fin-vg-body">
+          ${receberPanel}
+          ${aside}
         </div>
-        <div class="fin-act-chips" aria-label="Histórico">
-          <button type="button" class="fin-act-chip" data-fin-simple-goto="caixa">Caixa</button>
-          <button type="button" class="fin-act-chip" data-fin-simple-goto="pagar">Saídas</button>
-          <button type="button" class="fin-act-chip" data-fin-simple-goto="notas_transporte">Notas de Transporte</button>
-          <button type="button" class="fin-act-chip" data-fin-simple-goto="cobrancas">Cobranças</button>
-          <button type="button" class="fin-act-chip" data-fin-simple-goto="pix">Conferir PIX</button>
-        </div>
-        ${chartHtml(range)}
-        <h3 class="fin-simple-h">O que precisa da minha atenção</h3>
-        ${
-          attn.length
-            ? `<div class="fin-simple-attn-grid">${attn.join("")}</div>`
-            : `<p class="notice">Nada urgente no momento.</p>`
-        }
       </div>`;
   };
 
@@ -532,6 +865,10 @@
       if (typeof setFinanceView === "function") setFinanceView("notas_transporte");
       return;
     }
+    if (view === "recorrentes") {
+      if (typeof setFinanceView === "function") setFinanceView("recorrentes");
+      return;
+    }
     if (view === "pagar") {
       if (typeof setFinanceView === "function") setFinanceView("pagar");
       setTimeout(() => {
@@ -607,6 +944,13 @@
   function bindOnce() {
     if (bindOnce._done) return;
     bindOnce._done = true;
+    document.getElementById("viewFinanceiro")?.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      const hit = e.target.closest("[data-fin-simple-goto], [data-fin-vg-toggle-saldo], [data-fin-vg-page]");
+      if (!hit) return;
+      e.preventDefault();
+      hit.click();
+    });
     document.getElementById("viewFinanceiro")?.addEventListener("click", (e) => {
       const home = e.target.closest("[data-fin-ops-home]");
       if (home) {
@@ -659,6 +1003,23 @@
         if (typeof financeRenderDashboard === "function") financeRenderDashboard();
         return;
       }
+      const toggleSaldo = e.target.closest("[data-fin-vg-toggle-saldo]");
+      if (toggleSaldo) {
+        e.preventDefault();
+        e.stopPropagation();
+        const st = opsDashState();
+        st.saldoVisivel = !st.saldoVisivel;
+        if (typeof financeRenderDashboard === "function") financeRenderDashboard();
+        return;
+      }
+      const pageBtn = e.target.closest("[data-fin-vg-page]");
+      if (pageBtn) {
+        e.preventDefault();
+        const st = opsDashState();
+        st.receberPage = Number(pageBtn.getAttribute("data-fin-vg-page") || 1) || 1;
+        if (typeof financeRenderDashboard === "function") financeRenderDashboard();
+        return;
+      }
       const goto = e.target.closest("[data-fin-simple-goto]");
       if (goto) {
         e.preventDefault();
@@ -680,6 +1041,28 @@
         st.customFrom = document.getElementById("finOpsCustomFrom")?.value || "";
         st.customTo = document.getElementById("finOpsCustomTo")?.value || "";
         if (typeof financeRenderDashboard === "function") financeRenderDashboard();
+        return;
+      }
+      if (e.target?.id === "finVgReceberSituacao" || e.target?.id === "finVgReceberVencimento") {
+        const st = opsDashState();
+        st.receberSituacao = document.getElementById("finVgReceberSituacao")?.value || "todos";
+        st.receberVencimento = document.getElementById("finVgReceberVencimento")?.value || "todos";
+        st.receberPage = 1;
+        if (typeof financeRenderDashboard === "function") financeRenderDashboard();
+      }
+    });
+    document.getElementById("viewFinanceiro")?.addEventListener("input", (e) => {
+      if (e.target?.id !== "finVgReceberBusca") return;
+      const st = opsDashState();
+      st.receberBusca = e.target.value || "";
+      st.receberPage = 1;
+      if (typeof global.clearTimeout === "function" && typeof global.setTimeout === "function") {
+        global.clearTimeout(st._buscaTimer);
+        st._buscaTimer = global.setTimeout(() => {
+          if (typeof financeRenderDashboard === "function") financeRenderDashboard();
+        }, 220);
+      } else if (typeof financeRenderDashboard === "function") {
+        financeRenderDashboard();
       }
     });
     document.getElementById("finSubnav")?.addEventListener("click", (e) => {

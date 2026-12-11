@@ -7979,7 +7979,7 @@
       }
     </style>
     <link rel="stylesheet" href="/ampliguard-theme.css?v=20261123nav1" />
-    <link rel="stylesheet" href="/finance-action-ui.css?v=20261119filtros2" />
+    <link rel="stylesheet" href="/finance-action-ui.css?v=20261211visaogeral3" />
     <link rel="stylesheet" href="/payment-receipt.css?v=20261005recibo10" />
     <link rel="stylesheet" href="/ampliguard-vistoria-ui.css?v=20261116vis1" />
     <link rel="stylesheet" href="/ampliguard-mobile.css?v=20261123patioframe1" />
@@ -8093,8 +8093,12 @@
                 <span class="dashboard-system-btn__title">Financeiro</span>
               </button>
               <div class="ag-nav-sub" id="agNavFinanceSub">
+                <button type="button" class="ag-nav-subbtn" data-ag-go="fin:dashboard">Visão Geral</button>
+                <button type="button" class="ag-nav-subbtn" data-ag-go="fin:entradas">Entradas</button>
                 <button type="button" class="ag-nav-subbtn" data-ag-go="fin:saidas">Saídas</button>
                 <button type="button" class="ag-nav-subbtn" data-ag-go="fin:caixa">Caixa</button>
+                <button type="button" class="ag-nav-subbtn" data-ag-go="fin:recorrentes">Despesas Recorrentes</button>
+                <button type="button" class="ag-nav-subbtn" data-ag-go="fin:relatorios">Relatórios</button>
               </div>
             </div>
             <div class="ag-nav-group" data-nav-module="parceiros">
@@ -9241,8 +9245,8 @@
         <div id="viewFinanceiro" class="panel hidden finance-module-shell">
           <div class="toolbar fin-act-pagehead">
             <div>
-              <h2 style="margin: 0">Caixa</h2>
-              <p class="fin-act-subtitle">A faturar, faturas emitidas e pagamentos recebidos no mesmo lugar</p>
+              <h2 id="finModuleTitle" style="margin: 0">Financeiro</h2>
+              <p class="fin-act-subtitle" id="finModuleSubtitle">Controle de receitas, despesas e caixa da Ampliguard.</p>
               <p class="fin-act-period-range" id="finPeriodRangeLabel"></p>
             </div>
             <div class="actions fin-act-head-actions">
@@ -11455,7 +11459,7 @@
     <script src="/finance-restore-settled-plan.js?v=20260818restore7"></script>
     <script src="/caderneta-situacao.js?v=20261201cad1"></script>
     <script src="/ficha-consulta-painel.js?v=20261201ficha3"></script>
-    <script src="/finance-module.js?v=20261201cad1"></script>
+    <script src="/finance-module.js?v=20261211visaogeral1"></script>
     <script src="/acerto-parcial.js?v=20261202pgparcial1"></script>
     <script src="/finance-notas-transporte.js?v=20261111nt1"></script>
     <script src="/payment-receipt.js?v=20261005recibo10"></script>
@@ -11463,7 +11467,7 @@
     <script src="/financial-metrics-service.js?v=20260818finact8"></script>
     <script src="/financial-dashboard-ui.js?v=20260818finact6"></script>
     <script src="/partner-program.js?v=20261112pp1"></script>
-    <script src="/finance-simple-ui.js?v=20261124placa1"></script>
+    <script src="/finance-simple-ui.js?v=20261211visaogeral2"></script>
     <script src="/finance-action-ui.js?v=20261119filtros"></script>
     <script src="/finance-pix-ui.js?v=20261112pix1"></script>
     <script src="/patio-dashboard.js?v=20260715gestor"></script>
@@ -11506,7 +11510,7 @@
     <script src="/periodo-filtro.js?v=20261123periodo1"></script>
     <script src="/vinculo-filtros.js?v=20261124per1"></script>
     <script src="/liberacao-financeiro.js?v=20261126entradas1"></script>
-    <script src="/caixa-operacional.js?v=20261201cad1"></script>
+    <script src="/caixa-operacional.js?v=20261211visaogeral1"></script>
     <script src="/parceiro-caderneta.js?v=20261117cad1"></script>
     <script src="/patio-extrato-service.js?v=20261105resumo2"></script>
     <script src="/patio-extrato-ui.js?v=20261124placa1"></script>
@@ -12663,8 +12667,14 @@
             return;
           }
           openMainView("financeiro");
-          if (window.caixaOperacional && typeof window.caixaOperacional.captura === "function") {
+          if (vista === "dashboard" || vista === "visao" || vista === "visao_geral" || vista === "relatorios") {
+            if (typeof setFinanceView === "function") setFinanceView(vista === "relatorios" ? "relatorios" : "dashboard");
+          } else if (vista === "recorrentes") {
+            if (typeof setFinanceView === "function") setFinanceView("recorrentes");
+          } else if (window.caixaOperacional && typeof window.caixaOperacional.captura === "function") {
             window.caixaOperacional.captura(vista);
+          } else if (typeof setFinanceView === "function") {
+            setFinanceView(vista);
           }
         } else if (go.indexOf("parceiros:") === 0) {
           openPartnerSubview(go.slice(10));
@@ -35229,7 +35239,7 @@ ${body}
           dashboard: ["Operação", "Dashboard"],
           patio: ["Operação", "Gestão de pátio"],
           lista: ["Relatórios", "Lista"],
-          financeiro: ["Financeiro", "Caixa"],
+          financeiro: ["Financeiro", "Visão geral"],
           cobranca: ["Financeiro", "Cobrança"],
           parceiros: ["Relacionamento", "Parceiros"],
           escritorios: ["Relacionamento", "Escritórios"],
@@ -35504,7 +35514,7 @@ ${body}
           renderListaPanel();
         }
         if (view === "financeiro") {
-          setFinanceView("aguardando");
+          setFinanceView("dashboard");
         }
         if (view === "biExecutivo") {
           if (typeof window.biExecutivoInit === "function") window.biExecutivoInit();

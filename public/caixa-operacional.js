@@ -5,7 +5,7 @@
 (function caixaOperacionalModule(global) {
   "use strict";
 
-  const TELAS = new Set(["aguardando", "cobrancas", "caixa", "receber", "em_patio", "dashboard", "entradas", "saidas"]);
+  const TELAS = new Set(["aguardando", "cobrancas", "caixa", "receber", "em_patio", "entradas", "saidas"]);
   let ativo = false;
   let filtro = "entradas";
   let prazo = "";
