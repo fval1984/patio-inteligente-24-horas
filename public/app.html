@@ -8168,10 +8168,10 @@
             <h1 class="auth-screen__title">Bem-vindo à AMPLIGUARD</h1>
             <p class="auth-screen__lead">Acesso ao sistema de gestão de pátio e custódia de veículos.</p>
             <form id="loginForm" class="auth-login-form">
-              <label for="loginEmail">Usuário
+              <label for="loginEmail">E-mail
                 <span class="auth-field">
-                  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="3.2"></circle><path d="M5 19c1.2-3 3.4-4.5 7-4.5s5.8 1.5 7 4.5"></path></svg>
-                  <input id="loginEmail" type="text" autocomplete="username" placeholder="Usuário" required />
+                  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3 7l9 7 9-7"></path></svg>
+                  <input id="loginEmail" type="text" autocomplete="username" placeholder="E-mail" required />
                 </span>
               </label>
               <label for="loginPassword">Senha
@@ -9722,7 +9722,7 @@
               <p style="margin: 0"><strong>Usuário:</strong> <span id="configGestorGeralEmail">—</span></p>
               <p class="notice" id="configGestorGeralContato" style="margin: 6px 0 0"></p>
               <p class="notice" style="margin: 10px 0 0">
-                O acesso é por este usuário e pela senha já cadastrada. O e-mail, quando houver, fica só para contato e recuperação de senha. Não se cria aqui outra conta principal.
+                O login e a senha são os do cadastro inicial (Supabase Auth), normalmente o e-mail da conta principal. Não se cria aqui outra conta principal.
               </p>
             </div>
             <div class="section-card" style="margin-top: 18px">
@@ -9731,16 +9731,16 @@
                 <button type="button" id="trackManagerBtnNovo">+ Adicionar usuário</button>
               </div>
               <p class="notice" style="margin: 0 0 12px">
-                Cria um usuário com <strong>nome de usuário</strong> e <strong>senha</strong>. O funcionário abre a <strong>mesma app</strong> (este site) →
-                <strong>Entrar</strong> → escreve o <strong>mesmo usuário</strong> e a <strong>senha</strong>.
-                O e-mail de contato não serve para entrar.
+                Cria um usuário com <strong>nome</strong> e <strong>senha</strong>. O funcionário abre a <strong>mesma app</strong> (este site) →
+                <strong>Entrar</strong> → escreve o <strong>mesmo nome</strong> e a <strong>senha</strong> (se o nome não tiver @, não precisa de e-mail).
+                O e-mail de contato é opcional e não serve para entrar.
                 O perfil <strong>Vistoriador</strong> abre só o módulo de vistoria (tablet compartilhado).
                 O perfil <strong>Prestador de remoção</strong> abre só o módulo Remoção.
               </p>
               <div id="trackManagerFormWrap" class="hidden">
                 <div class="form-grid">
                   <div class="full">
-                    <label for="trackManagerUsername">Usuário (o mesmo na tela Entrar)</label>
+                    <label for="trackManagerUsername">Nome (o mesmo na tela Entrar)</label>
                     <input id="trackManagerUsername" type="text" autocomplete="off" placeholder="Ex.: joao ou maria.pista (letras, números, . - _)" />
                   </div>
                   <div class="full">
@@ -9769,10 +9769,10 @@
               <p class="notice" id="trackManagerStatus" style="margin-top: 12px"></p>
               <div id="trackManagerAccessBox" class="hidden" style="margin-top: 14px; padding: 14px; border-radius: 8px; border: 1px solid var(--border, #ccc); background: var(--card-muted, rgba(0,0,0,0.03))">
                 <p style="margin: 0 0 10px; font-weight: 600">Dados para o funcionário (WhatsApp, etc.)</p>
-                <p class="notice" style="margin: 0 0 10px; font-size: 0.9rem">Ele usa <strong>usuário</strong> e <strong>senha</strong> na tela Entrar.</p>
+                <p class="notice" style="margin: 0 0 10px; font-size: 0.9rem">Ele usa <strong>nome</strong> e <strong>senha</strong> na tela Entrar (campo E-mail).</p>
                 <div class="form-grid">
                   <div class="full">
-                    <label for="trackManagerGeneratedLogin">Usuário (campo Usuário na tela Entrar)</label>
+                    <label for="trackManagerGeneratedLogin">Nome (campo E-mail na tela Entrar)</label>
                     <input id="trackManagerGeneratedLogin" type="text" readonly style="width: 100%; font-family: monospace" />
                   </div>
                   <div class="full">
@@ -19128,80 +19128,26 @@
           );
           return;
         }
-        const loginInput = document.getElementById("loginEmail").value.trim();
-        const password = document.getElementById("loginPassword").value;
-        if (!loginInput) {
-          setStatus("Informe o usuário.", "error");
-          return;
-        }
-        if (loginInput.includes("@")) {
-          setStatus("O acesso é pelo nome de usuário. O e-mail não identifica o login.", "error");
-          return;
-        }
-        if (!isValidManagerLogin(loginInput)) {
-          setStatus("Usuário inválido. Use de 3 a 48 caracteres: letras, números, ponto, hífen ou _.", "error");
-          return;
-        }
         setStatus("Entrando...", "");
-
-        async function enterWithSession() {
-          setStatus("Login realizado com sucesso.", "success");
-          const session = await ensureValidSupabaseSession();
-          if (session?.user) await showApp(session.user);
+        const loginInput = document.getElementById("loginEmail").value.trim();
+        const email = resolveManagerIdentityToEmail(loginInput);
+        const password = document.getElementById("loginPassword").value;
+        if (!email) {
+          setStatus("Informe o utilizador ou o e-mail.", "error");
+          return;
         }
 
-        try {
-          const resp = await fetch("/api/auth/username-login", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Accept: "application/json" },
-            body: JSON.stringify({ username: loginInput, password }),
-          });
-          const raw = await resp.text();
-          let json = {};
-          try {
-            json = raw ? JSON.parse(raw) : {};
-          } catch (e) {
-            json = {};
-          }
-          if (resp.status === 404) {
-            const { error } = await supabase.auth.signInWithPassword({
-              email: managerLoginToEmail(loginInput),
-              password,
-            });
-            if (error) {
-              setStatus(
-                "Usuário ou senha incorretos. A conta principal entra depois que a API de login e o SQL user_usernames estiverem publicados.",
-                "error"
-              );
-              return;
-            }
-            try {
-              sessionStorage.setItem("ampliguard.loginUsername", normalizeManagerLogin(loginInput));
-            } catch (e) {}
-            await enterWithSession();
-            return;
-          }
-          if (!resp.ok || !json.access_token || !json.refresh_token) {
-            setStatus(json.error || "Usuário ou senha incorretos.", "error");
-            return;
-          }
-          const { error: sessionError } = await supabase.auth.setSession({
-            access_token: json.access_token,
-            refresh_token: json.refresh_token,
-          });
-          if (sessionError) {
-            setStatus(sessionError.message || "Não foi possível abrir a sessão.", "error");
-            return;
-          }
-          try {
-            sessionStorage.setItem("ampliguard.loginUsername", json.username || normalizeManagerLogin(loginInput));
-          } catch (e) {}
-          try {
-            await supabase.auth.refreshSession();
-          } catch (e) {}
-          await enterWithSession();
-        } catch (e) {
-          setStatus("Não foi possível contactar o servidor de login. Verifique a ligação e tente de novo.", "error");
+        // Autenticação pré-30/11: e-mail real do ADM ou identidade técnica dos gestores (@gestor.invalid).
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) {
+          const invalida = /invalid login credentials/i.test(error.message || "");
+          setStatus(invalida ? "E-mail ou senha incorretos." : error.message, "error");
+          return;
+        }
+        setStatus("Login realizado com sucesso.", "success");
+        const session = await ensureValidSupabaseSession();
+        if (session?.user) {
+          await showApp(session.user);
         }
       });
 
