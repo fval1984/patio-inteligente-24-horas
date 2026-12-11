@@ -36,13 +36,29 @@ async function loadTable(supabase, table, selects, userId) {
 
 async function snapshotForUser(supabase, userId) {
   const [receivables, payables, cash, vehicles, partners] = await Promise.all([
-    loadTable(supabase, "receivables", ["id,user_id,vehicle_id,valor,status,observacoes,responsavel_pagamento,period_end,financeiro_aprovado_contas_receber,updated_at,created_at", "id,vehicle_id,valor,status,period_end,updated_at"], userId),
-    loadTable(supabase, "payables", ["id,user_id,valor,status,observacoes,descricao,fornecedor,data_pagamento,updated_at,created_at", "id,valor,status,descricao,updated_at"], userId),
-    loadTable(supabase, "cash_movements", ["id,tipo_conta,conta_id,valor,data_movimento,forma_pagamento,created_at"], userId),
-    loadTable(supabase, "vehicles", ["id,placa,localizador_id,data_saida"], userId),
+    loadTable(supabase, "receivables", [
+      "id,user_id,vehicle_id,valor,status,observacoes,responsavel_pagamento,period_end,financeiro_aprovado_contas_receber,updated_at,created_at",
+      "id,user_id,vehicle_id,valor,status,responsavel_pagamento,period_end,financeiro_aprovado_contas_receber,updated_at,created_at",
+      "id,vehicle_id,valor,status,period_end,financeiro_aprovado_contas_receber,updated_at",
+    ], userId),
+    loadTable(supabase, "payables", [
+      "id,user_id,valor,status,observacoes,descricao,fornecedor,data_pagamento,updated_at,created_at",
+      "id,valor,status,descricao,updated_at",
+    ], userId),
+    loadTable(supabase, "cash_movements", [
+      "id,tipo_conta,conta_id,valor,descricao,data_movimento,forma_pagamento,created_at",
+      "id,tipo_conta,conta_id,valor,descricao,data_movimento,created_at",
+    ], userId),
+    loadTable(supabase, "vehicles", ["id,placa,localizador_id,data_saida,payment_status", "id,placa,localizador_id,data_saida"], userId),
     loadTable(supabase, "partners", ["id,nome"], userId),
   ]);
-  return { receivables, payables, cash, vehicles, partners };
+  let paidHistory = [];
+  try {
+    paidHistory = require(path.join(__dirname, "..", "public", "finance-paid-history-evidence.json"));
+  } catch {
+    paidHistory = [];
+  }
+  return { receivables, payables, cash, vehicles, partners, paidHistory };
 }
 
 async function main() {

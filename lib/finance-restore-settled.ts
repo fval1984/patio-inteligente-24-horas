@@ -108,7 +108,7 @@ export async function buildFinanceRestoreSettledPreview(supabase: SupabaseClient
     causa:
       "O sincronismo VRP reabria o ciclo de saída já baixado (status PAGO sobrescrito ou título duplicado em aberto). O reset do caixa arquivou entradas. Scripts de reversão para Aguardando faturamento também reabriram títulos já pagos.",
     regra:
-      "Só restaura PAGO quando existe evidência de baixa (caixa atual, archive, finmeta, payment_status do veículo ou histórico placa+saída+pagamento) até 18/08/2026 17:00. Não cria movimentação nova. Não altera valor, competência, veículo nem financeira.",
+      "Só restaura PAGO quando existe evidência de baixa (caixa atual, archive, finmeta, payment_status do veículo ou histórico placa+saída+pagamento) até 01/12/2026 inclusive. Respeita parcial (saldo permanece em aberto). Não cria movimentação nova. Não altera valor, competência, veículo nem financeira. Não baixa por REMOVIDO/faturado/cobrado sem comprovação.",
   };
 }
 
@@ -123,7 +123,7 @@ async function saveRun(
     .insert({
       user_id: userId,
       migration_type: RESTORE_SETTLED_MIGRATION_TYPE,
-      cutoff_ymd: "2026-08-18",
+      cutoff_ymd: RESTORE_SETTLED_CUTOFF_YMD,
       status,
       summary,
       executed_at: status === "executed" ? new Date().toISOString() : null,
@@ -230,16 +230,35 @@ export async function executeFinanceRestoreSettled(
     const raw = String(before?.observacoes || before?.responsavel_pagamento || "");
     const unpacked = unpackFinanceMeta(raw);
     const meta = { ...(unpacked.meta || {}) };
+    const parcial = String(row.acao || "") === "restore_parcial";
     if (row.dataBaixa && !meta.data_pagamento && !meta.data_recebimento) {
       meta.data_pagamento = row.dataBaixa;
       meta.data_recebimento = row.dataBaixa;
     }
-    const observacoes = Object.keys(meta).length ? packFinanceMeta(meta, unpacked.text) : raw;
-    const res = await updateReceivable(supabase, userId, String(row.id), {
-      status: "PAGO",
+    if (parcial) {
+      meta.acerto_parcial = true;
+      meta.valor_recebido = Number(row.valorRecebido || 0);
+      meta.saldo_aberto = Number(row.saldoAberto || 0);
+    }
+    const packed = Object.keys(meta).length ? packFinanceMeta(meta, unpacked.text) : raw;
+    const status = parcial ? "EM_ABERTO" : "PAGO";
+    const patchBase: Record<string, unknown> = {
+      status,
       financeiro_aprovado_contas_receber: true,
-      ...(observacoes ? { observacoes } : {}),
+    };
+    let res = await updateReceivable(supabase, userId, String(row.id), {
+      ...patchBase,
+      ...(packed ? { observacoes: packed } : {}),
     });
+    if (!res.ok && packed) {
+      res = await updateReceivable(supabase, userId, String(row.id), {
+        ...patchBase,
+        responsavel_pagamento: packed,
+      });
+    }
+    if (!res.ok) {
+      res = await updateReceivable(supabase, userId, String(row.id), patchBase);
+    }
     if (res.ok) recebimentos += 1;
     else errors.push(`receber ${row.id}: ${res.error}`);
   }

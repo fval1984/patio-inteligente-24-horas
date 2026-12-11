@@ -2,7 +2,7 @@
  * Auditoria e plano de restauração de baixas financeiras.
  * Não altera dados. Não marca tudo como pago — só o que tem evidência de baixa.
  *
- * Corte: 18/08/2026 17:00 America/Sao_Paulo.
+ * Corte: 01/12/2026 inclusive (fim do dia America/Sao_Paulo).
  *
  * IIFE: não vazar `toPeriodYmd` para o global — isso quebrava o login em app.html
  * (Identifier 'toPeriodYmd' has already been declared).
@@ -10,10 +10,10 @@
 (function (root) {
 "use strict";
 
-const RESTORE_SETTLED_CUTOFF_ISO = "2026-08-18T20:00:00.000Z";
-const RESTORE_SETTLED_CUTOFF_YMD = "2026-08-18";
-const RESTORE_SETTLED_CONFIRM = "RESTORE_SETTLED_20260818_1700";
-const RESTORE_SETTLED_MIGRATION_TYPE = "restore_settled_20260818_1700";
+const RESTORE_SETTLED_CUTOFF_ISO = "2026-12-02T02:59:59.999Z";
+const RESTORE_SETTLED_CUTOFF_YMD = "2026-12-01";
+const RESTORE_SETTLED_CONFIRM = "RESTORE_SETTLED_20261201";
+const RESTORE_SETTLED_MIGRATION_TYPE = "restore_settled_20261201";
 const FINANCE_META_PREFIX = "[[finmeta:";
 
 function isCalendarYmd(value) {
@@ -270,7 +270,10 @@ function planFinanceRestoreSettled(snapshot) {
       continue;
     }
 
-    if (cycleKey && paidCycleKeys.has(cycleKey) && !cashMov) {
+    // Ciclo já tem título PAGO: nunca restaurar de novo (mesmo com caixa por placa do irmão).
+    // Só ignora se ESTE título tiver entrada própria vinculada por conta_id.
+    const ownCashLinked = movs.some((m) => cashEvidenceBeforeCutoff(m) || money(m.valor) > 0);
+    if (cycleKey && paidCycleKeys.has(cycleKey) && !ownCashLinked) {
       if (r.financeiro_aprovado_contas_receber === false) {
         unchangedReceivables.push({
           ...base,
@@ -295,18 +298,25 @@ function planFinanceRestoreSettled(snapshot) {
     const metaBefore = ymdOnOrBeforeCutoff(metaYmd);
     if (cashBefore || (cashMov && metaBefore) || (cashMov && ymdOnOrBeforeCutoff(cashMov.data_movimento))) {
       const paidAt = toPeriodYmd(cashMov?.data_movimento || metaYmd || cashMov?.created_at);
+      const recebido = money(cashMov?.valor);
+      const titulo = money(r.valor);
+      const parcial = titulo > 0 && recebido > 0 && recebido + 0.009 < titulo;
       restoreReceivables.push({
         ...base,
-        statusCorreto: "PAGO",
-        acao: "restore_pago",
+        statusCorreto: parcial ? "EM_ABERTO" : "PAGO",
+        acao: parcial ? "restore_parcial" : "restore_pago",
         dataBaixa: paidAt,
+        valorRecebido: parcial ? recebido : titulo,
+        saldoAberto: parcial ? Math.round((titulo - recebido) * 100) / 100 : 0,
         formaPagamento: cashMov?.forma_pagamento || unpackFinanceMeta(r.observacoes || r.responsavel_pagamento).meta.forma_pagamento || "",
         cashId: cashMov?.id || "",
-        motivo: "Há baixa no caixa (entrada) vinculada a este título.",
+        motivo: parcial
+          ? "Há baixa parcial no caixa — preservar valor recebido e manter saldo em aberto."
+          : "Há baixa no caixa (entrada) vinculada a este título.",
         evidencia: cashMov?._fromArchive
           ? "cash_movements_archive (baixa arquivada no reset do caixa)"
           : cashBefore
-            ? "cash_movements.data_movimento/created_at até 18/08/2026 17:00"
+            ? "cash_movements.data_movimento/created_at até 01/12/2026"
             : "cash_movements vinculado + data de pagamento",
       });
       continue;
@@ -329,7 +339,8 @@ function planFinanceRestoreSettled(snapshot) {
     const vehiclePaid =
       String(v?.payment_status || "").toUpperCase() === "PAGO" &&
       toPeriodYmd(r.period_end) &&
-      toPeriodYmd(r.period_end) === toPeriodYmd(v?.data_saida);
+      toPeriodYmd(r.period_end) === toPeriodYmd(v?.data_saida) &&
+      ymdOnOrBeforeCutoff(v?.data_saida);
     if (vehiclePaid) {
       restoreReceivables.push({
         ...base,
@@ -435,7 +446,7 @@ function planFinanceRestoreSettled(snapshot) {
         formaPagamento: cashMov?.forma_pagamento || unpackFinanceMeta(p.observacoes).meta.forma_pagamento || "",
         cashId: cashMov?.id || "",
         motivo: "Há baixa no caixa (saída) vinculada a esta despesa.",
-        evidencia: cashBefore ? "cash_movements até 18/08/2026 17:00" : "cash_movements vinculado",
+        evidencia: cashBefore ? "cash_movements até 01/12/2026" : "cash_movements vinculado",
       });
       continue;
     }
@@ -465,7 +476,7 @@ function planFinanceRestoreSettled(snapshot) {
   const auditRows = [...restoreReceivables, ...hideDuplicates, ...restorePayables];
   return {
     cutoffIso: RESTORE_SETTLED_CUTOFF_ISO,
-    cutoffLabel: "18/08/2026 17:00 (America/Sao_Paulo)",
+    cutoffLabel: "01/12/2026 inclusive (America/Sao_Paulo)",
     confirm: RESTORE_SETTLED_CONFIRM,
     migrationType: RESTORE_SETTLED_MIGRATION_TYPE,
     needsRestore: auditRows.length > 0,

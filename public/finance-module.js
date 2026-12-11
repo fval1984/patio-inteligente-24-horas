@@ -7412,7 +7412,9 @@
   }
 
   const FINANCE_CAIXA_REPAIR_KEY = "finance_caixa_repair_v2_done";
-  const FINANCE_RESTORE_SETTLED_KEY = "finance_restore_settled_v2_done";
+  const FINANCE_RESTORE_SETTLED_KEY = "finance_restore_settled_v3_20261201_done";
+  /** Só aplica após autorização explícita da conciliação 01/12/2026. Prévia fica no plano/API. */
+  const FINANCE_RESTORE_SETTLED_AUTO_APPLY = false;
 
   async function financeApplyRestorePlanClient(plan) {
     if (!plan?.needsRestore || typeof supabase === "undefined" || !supabase) return { applied: 0 };
@@ -7456,8 +7458,9 @@
     const userId = typeof effectiveUserId === "function" ? effectiveUserId() : null;
     if (!userId) return null;
     try {
+      if (!FINANCE_RESTORE_SETTLED_AUTO_APPLY) return null;
       if (localStorage.getItem(FINANCE_RESTORE_SETTLED_KEY) === userId) return null;
-      const confirm = window.financeRestoreSettledPlan?.RESTORE_SETTLED_CONFIRM || "RESTORE_SETTLED_20260818_1700";
+      const confirm = window.financeRestoreSettledPlan?.RESTORE_SETTLED_CONFIRM || "RESTORE_SETTLED_20261201";
       let json = null;
       const execResp = await fetch("/api/finance/restore-settled/execute", {
         method: "POST",
