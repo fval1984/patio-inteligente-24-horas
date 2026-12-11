@@ -527,9 +527,7 @@
   function hubNavigate(target) {
     if (!target) return;
     let route = String(target);
-    if (route === "patio:vistoria" && (global.isAdmDesktopPc?.() || false)) {
-      route = "patio:no_patio";
-    }
+    // Administrador principal pode abrir vistoria em qualquer dispositivo.
     const [view, sub] = route.split(":");
     if (route === "exec:attention") {
       document.getElementById("execOpsAttention")?.scrollIntoView({ behavior: "smooth", block: "start" });

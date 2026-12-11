@@ -12828,13 +12828,19 @@
         );
       }
 
+      /** Conta principal (dono do pátio): não é delegado em track_managers. */
+      function isPrincipalAdmin() {
+        return !isGestorPista && !isVistoriador && !isVisualizador && !isPrestadorRemocao;
+      }
+      window.isPrincipalAdmin = isPrincipalAdmin;
+
+      /**
+       * Antiga restrição «ADM no PC» (≥901px): bloqueava vistoria/cadastro no desktop.
+       * Desativada — o administrador principal tem acesso integral em desktop, tablet e telemóvel.
+       * Mantida como API no-op para não quebrar scripts que ainda consultam isAdmDesktopPc().
+       */
       function isAdmDesktopPc() {
-        if (isGestorPista || isVistoriador || isVisualizador || isPrestadorRemocao) return false;
-        try {
-          return window.matchMedia(`(min-width: ${ADM_PC_MIN_WIDTH_PX}px)`).matches;
-        } catch (e) {
-          return (window.innerWidth || 0) >= ADM_PC_MIN_WIDTH_PX;
-        }
+        return false;
       }
       window.isAdmDesktopPc = isAdmDesktopPc;
 
@@ -16042,7 +16048,7 @@
       window.isRegistroPendente = isRegistroPendente;
 
       function isSystemManagerUser() {
-        return !isGestorPista && !isVistoriador && !isVisualizador;
+        return isPrincipalAdmin();
       }
 
       /** Veículo liberado com remoção solicitada — gestor de pista pode efetivar baixa/saída. */
@@ -20864,6 +20870,7 @@
           isGestorPista,
           isVistoriador,
           isVisualizador,
+          isPrincipalAdmin: isPrincipalAdmin(),
           requiresInspectorIdentification: !!isVistoriador,
           isAdmDesktopPc: isAdmDesktopPc(),
           isVehicleOnPatio,
@@ -21321,6 +21328,7 @@
               formatCurrency,
               isGestorPista,
               isVisualizador,
+              isPrincipalAdmin: isPrincipalAdmin(),
               isAdmDesktopPc: isAdmDesktopPc(),
               userName: typeof sessionLoginName === "function" ? sessionLoginName(state.user) : "",
             }

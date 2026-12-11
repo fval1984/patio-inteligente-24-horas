@@ -272,11 +272,15 @@
     const autorizacao = Number(m.fila?.aguardandoAutorizacao || 0);
     const conferencia = Number(k.aguardandoConferencia || 0);
     const retirada = Number(m.fila?.liberados || 0);
-    const isAdm = !!(ctx?.isAdmDesktopPc || global.isAdmDesktopPc?.());
+    const isAdm = !!(
+      ctx?.isPrincipalAdmin ||
+      (typeof global.isPrincipalAdmin === "function" && global.isPrincipalAdmin()) ||
+      (ctx && ctx.isGestorPista === false && ctx.isVisualizador === false && !global.isGestorPista && !global.isVisualizador && !global.isVistoriador && !global.isPrestadorRemocao)
+    );
 
     const attention = [
       { count: remocao, tone: "red", label: "veículos aguardando remoção", nav: "patio:no_patio" },
-      { count: vistoria, tone: "yellow", label: "veículos aguardando vistoria", nav: isAdm ? "patio:no_patio" : "patio:vistoria" },
+      { count: vistoria, tone: "yellow", label: "veículos aguardando vistoria", nav: "patio:vistoria" },
       { count: autorizacao, tone: "yellow", label: "veículos aguardando autorização", nav: "patio:no_patio" },
       { count: conferencia, tone: "yellow", label: "veículos aguardando conferência", nav: "patio:no_patio" },
       { count: retirada, tone: "yellow", label: "veículos aguardando retirada", nav: "patio:no_patio" },
