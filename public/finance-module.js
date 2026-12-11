@@ -160,12 +160,18 @@
   /** Veículo já quitado nesta saída: título em aberto do mesmo ciclo não volta à fila. */
   function financeReceivableQuitadoNaSaidaDoVeiculo(r) {
     if (!r?.vehicle_id || financeReceivableTemBaixaAprovada(r)) return false;
-    if (window.cadernetaSituacao && window.cadernetaSituacao.saldo(r) > 0.009) return false;
     const v = financeVehicleById().get(r.vehicle_id);
-    if (!v || typeof window.vehicleFinanceiroQuitadoParaSaida !== "function") return false;
-    if (!window.vehicleFinanceiroQuitadoParaSaida(v)) return false;
+    if (!v) return false;
     const exitYmd = financeToPeriodYmd(v.data_saida);
     const endYmd = financeToPeriodYmd(r.period_end);
+    // Ficha do veículo já marcada PAGO na mesma saída — não reabrir cobrança.
+    if (String(v.payment_status || "").toUpperCase() === "PAGO") {
+      if (!endYmd) return true;
+      return !exitYmd || endYmd === exitYmd;
+    }
+    if (window.cadernetaSituacao && window.cadernetaSituacao.saldo(r) > 0.009) return false;
+    if (typeof window.vehicleFinanceiroQuitadoParaSaida !== "function") return false;
+    if (!window.vehicleFinanceiroQuitadoParaSaida(v)) return false;
     if (!endYmd) return true;
     return !exitYmd || endYmd === exitYmd;
   }

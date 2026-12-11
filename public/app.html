@@ -14535,9 +14535,23 @@
         for (const r of state.receivables || []) {
           if (!r?.id || receivableFinanceStatus(r) === "PAGO") continue;
           if (receivableIsManualControleReceitas(r)) continue;
-          if (!receivableFluxoFinanceiroQuitado(r)) continue;
-          if (typeof receivableCashMovementExists !== "function" || !receivableCashMovementExists(r.id)) continue;
-          const patch = { status: "PAGO", financeiro_aprovado_contas_receber: true };
+          const vehicle = (state.vehicles || []).find((v) => String(v.id) === String(r.vehicle_id));
+          const sameExitPaidVehicle =
+            vehicle &&
+            String(vehicle.payment_status || "").toUpperCase() === "PAGO" &&
+            (!r.period_end ||
+              !vehicle.data_saida ||
+              (toPeriodYmd(r.period_end) || toLocalYmd(r.period_end)) ===
+                (toPeriodYmd(vehicle.data_saida) || toLocalYmd(vehicle.data_saida)));
+          const quitadoPorCaixa =
+            receivableFluxoFinanceiroQuitado(r) &&
+            typeof receivableCashMovementExists === "function" &&
+            receivableCashMovementExists(r.id);
+          if (!sameExitPaidVehicle && !quitadoPorCaixa) continue;
+          const patch = {
+            status: "PAGO",
+            financeiro_aprovado_contas_receber: sameExitPaidVehicle && receivableHasPaidSiblingCycle(r) ? false : true,
+          };
           const runUpdate = () => supabase.from("receivables").update(patch).eq("id", r.id).eq("user_id", uid);
           let { error } =
             typeof runSupabaseWrite === "function" ? await runSupabaseWrite(runUpdate) : await runUpdate();

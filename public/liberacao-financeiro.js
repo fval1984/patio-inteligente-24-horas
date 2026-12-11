@@ -120,6 +120,8 @@
     const abatimento = Number(input?.abatimento || 0);
     if (!r || !vehicle) return { acao: "ignorar" };
     if (String(vehicle.status || "").toUpperCase() !== "REMOVIDO") return { acao: "ignorar" };
+    // Veículo já quitado na ficha: não reabrir cobrança em Contas a Receber.
+    if (String(vehicle.payment_status || "").toUpperCase() === "PAGO") return { acao: "ja_lancado" };
     if (ehAcertoParcial(r)) return { acao: "preservar" };
     const meta = metaDe(r);
     if (meta.conferencia_manual === true) return { acao: "ja_sinalizado" };

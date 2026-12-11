@@ -111,6 +111,13 @@ const jaPago = api.decidirRecuperacao({
 });
 assert.strictEqual(jaPago.acao, "ja_lancado");
 
+const veiculoJaQuitado = api.decidirRecuperacao({
+  receivable: ciclo,
+  vehicle: { ...veiculo, payment_status: "PAGO" },
+  abatimento: 0,
+});
+assert.strictEqual(veiculoJaQuitado.acao, "ja_lancado");
+
 const sinalizado = api.decidirRecuperacao({
   receivable: { ...ciclo, meta: { conferencia_manual: true }, observacoes: "" },
   vehicle: veiculo,
