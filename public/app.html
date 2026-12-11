@@ -8072,10 +8072,6 @@
               <span class="ag-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg></span>
               <span class="dashboard-system-btn__title">Dashboard</span>
             </button>
-            <button type="button" class="dashboard-system-btn" id="dashboardOpenRemocao" data-ag-go="remocao">
-              <span class="ag-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>
-              <span class="dashboard-system-btn__title">Remoção</span>
-            </button>
             <div class="ag-nav-group" data-nav-module="patio">
               <button type="button" class="dashboard-system-btn" id="dashboardOpenPatio" aria-expanded="false" aria-controls="agNavPatioSub">
                 <span class="ag-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 4l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span>
@@ -8101,6 +8097,10 @@
                 <button type="button" class="ag-nav-subbtn" data-ag-go="fin:relatorios">Relatórios</button>
               </div>
             </div>
+            <button type="button" class="dashboard-system-btn" id="dashboardOpenRemocao" data-ag-go="remocao">
+              <span class="ag-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>
+              <span class="dashboard-system-btn__title">Remoção</span>
+            </button>
             <div class="ag-nav-group" data-nav-module="parceiros">
               <button type="button" class="dashboard-system-btn" id="dashboardOpenParceiros" aria-expanded="false" aria-controls="agNavParceirosSub">
                 <span class="ag-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"/><circle cx="9.5" cy="7" r="3"/><path d="M20 8v6"/><path d="M17 11h6"/></svg></span>
@@ -11392,7 +11392,6 @@
           <button type="button" id="appHeaderMenuClose" class="secondary">Fechar</button>
         </div>
         <button type="button" class="header-menu-top" data-view="dashboard">AMPLIGUARD</button>
-        <button type="button" class="header-menu-top" id="headerOpenRemocao" data-view="remocao">Remoção</button>
 
         <details class="header-menu-details" id="headerDetailsPatio">
           <summary>Gestão de pátio</summary>
@@ -11414,6 +11413,8 @@
             <button type="button" data-finance-subview="aguardando">Caixa</button>
           </div>
         </details>
+
+        <button type="button" class="header-menu-top" id="headerOpenRemocao" data-view="remocao">Remoção</button>
 
         <details class="header-menu-details" id="headerDetailsParceiros">
           <summary>Parceiros</summary>
