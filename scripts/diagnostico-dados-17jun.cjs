@@ -20,7 +20,8 @@ function loadEnvLocal() {
   }
 }
 
-const EMAIL = "fernandolima@ampliauto.com.br";
+const PRINCIPAL_ADMIN_USER_ID = "17b289f6-d449-4dde-9f0e-06cf1dfe2c5c";
+const EMAIL = "fernandolima@ampliguard.com.br";
 const DIA = "2026-06-17";
 
 function isOnDay(iso, day) {
@@ -39,14 +40,18 @@ async function main() {
   }
   const supabase = createClient(url, key, { auth: { persistSession: false } });
 
-  const { data: users, error: uErr } = await supabase.auth.admin.listUsers({ perPage: 1000 });
-  if (uErr) {
-    console.error("auth.admin.listUsers:", uErr.message);
-    process.exit(1);
-  }
-  const user = (users?.users || []).find((u) => String(u.email || "").toLowerCase() === EMAIL);
+  const byId = await supabase.auth.admin.getUserById(PRINCIPAL_ADMIN_USER_ID);
+  let user = byId?.data?.user || null;
   if (!user) {
-    console.error("Usuário não encontrado:", EMAIL);
+    const { data: users, error: uErr } = await supabase.auth.admin.listUsers({ perPage: 1000 });
+    if (uErr) {
+      console.error("auth.admin.listUsers:", uErr.message);
+      process.exit(1);
+    }
+    user = (users?.users || []).find((u) => String(u.email || "").toLowerCase() === EMAIL) || null;
+  }
+  if (!user) {
+    console.error("Usuário não encontrado:", PRINCIPAL_ADMIN_USER_ID, EMAIL);
     process.exit(1);
   }
   const uid = user.id;

@@ -14,7 +14,7 @@ SELECT
 FROM public.vehicles v
 JOIN auth.users u ON u.id = v.user_id
 LEFT JOIN public.partners p ON p.id = v.responsavel_financeiro_id
-WHERE lower(u.email) = lower('fernandolima@ampliauto.com.br')
+WHERE u.id = '17b289f6-d449-4dde-9f0e-06cf1dfe2c5c'
   AND upper(regexp_replace(trim(v.placa), '[^A-Za-z0-9]', '', 'g')) = upper(regexp_replace(trim('RNL5E53'), '[^A-Za-z0-9]', '', 'g'))
 ORDER BY v.data_entrada DESC NULLS LAST, v.created_at DESC;
 
@@ -32,7 +32,7 @@ SELECT
 FROM public.receivables r
 JOIN public.vehicles v ON v.id = r.vehicle_id
 JOIN auth.users u ON u.id = r.user_id
-WHERE lower(u.email) = lower('fernandolima@ampliauto.com.br')
+WHERE u.id = '17b289f6-d449-4dde-9f0e-06cf1dfe2c5c'
   AND upper(regexp_replace(trim(v.placa), '[^A-Za-z0-9]', '', 'g')) = upper(regexp_replace(trim('RNL5E53'), '[^A-Za-z0-9]', '', 'g'))
 ORDER BY v.data_entrada DESC, r.created_at DESC;
 
@@ -50,6 +50,6 @@ SELECT
 FROM public.patio_cycle_closures pcc
 JOIN public.vehicles v ON v.id = pcc.vehicle_id
 JOIN auth.users u ON u.id = pcc.user_id
-WHERE lower(u.email) = lower('fernandolima@ampliauto.com.br')
+WHERE u.id = '17b289f6-d449-4dde-9f0e-06cf1dfe2c5c'
   AND upper(regexp_replace(trim(v.placa), '[^A-Za-z0-9]', '', 'g')) = upper(regexp_replace(trim('RNL5E53'), '[^A-Za-z0-9]', '', 'g'))
 ORDER BY pcc.created_at DESC;

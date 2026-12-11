@@ -2,7 +2,8 @@
 -- Diagnóstico Supabase — rode TUDO de uma vez (Ctrl+A → Run)
 -- DROP/CREATE não mostram tabela (só "Success") — isso é NORMAL.
 -- As tabelas aparecem nos SELECTs abaixo (abas Result 1, 2, 3…)
--- E-mail: fernandolima@ampliauto.com.br
+-- UUID principal (preferir): 17b289f6-d449-4dde-9f0e-06cf1dfe2c5c
+-- E-mail: fernandolima@ampliguard.com.br
 -- =============================================================================
 
 -- ► RESULTADO 1 — Resumo (sempre 1 linha)
@@ -19,7 +20,7 @@ SELECT
   (SELECT count(*) FROM public.payables p WHERE p.user_id = u.id) AS total_payables,
   (SELECT count(*) FROM public.cash_movements cm WHERE cm.user_id = u.id) AS total_caixa
 FROM auth.users u
-WHERE lower(u.email) = lower('fernandolima@ampliauto.com.br')
+WHERE u.id = '17b289f6-d449-4dde-9f0e-06cf1dfe2c5c'
 LIMIT 1;
 
 -- ► RESULTADO 2 — Settings do caixa
@@ -29,8 +30,7 @@ SELECT
   s.caixa_operational_reset_at,
   s.caixa_opening_balance
 FROM public.settings s
-JOIN auth.users u ON u.id = s.user_id
-WHERE lower(u.email) = lower('fernandolima@ampliauto.com.br');
+WHERE s.user_id = '17b289f6-d449-4dde-9f0e-06cf1dfe2c5c';
 
 -- ► RESULTADO 3 — Últimas 20 movimentações de caixa
 SELECT
@@ -40,7 +40,6 @@ SELECT
   cm.created_at::date AS criado_em,
   left(coalesce(cm.descricao, ''), 60) AS descricao_resumo
 FROM public.cash_movements cm
-JOIN auth.users u ON u.id = cm.user_id
-WHERE lower(u.email) = lower('fernandolima@ampliauto.com.br')
+WHERE cm.user_id = '17b289f6-d449-4dde-9f0e-06cf1dfe2c5c'
 ORDER BY cm.created_at DESC
 LIMIT 20;

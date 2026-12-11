@@ -1,7 +1,8 @@
 -- =============================================================================
 -- Diagnóstico: mensalistas / receitas manuais em Contas a Receber
 -- Rode no SQL Editor do Supabase (Ctrl+A → Run)
--- E-mail: fernandolima@ampliauto.com.br
+-- UUID principal: 17b289f6-d449-4dde-9f0e-06cf1dfe2c5c
+-- E-mail: fernandolima@ampliguard.com.br
 -- =============================================================================
 
 -- ► RESULTADO 1 — Resumo por status (manuais = sem vehicle_id)
@@ -31,7 +32,7 @@ SELECT
   ) AS manuais_orfaos_sem_meta_sem_aprovado
 FROM auth.users u
 LEFT JOIN public.receivables r ON r.user_id = u.id
-WHERE lower(u.email) = lower('fernandolima@ampliauto.com.br')
+WHERE u.id = '17b289f6-d449-4dde-9f0e-06cf1dfe2c5c'
 GROUP BY u.id, u.email;
 
 -- ► RESULTADO 2 — Últimos 30 lançamentos manuais (qualquer status)
@@ -56,7 +57,7 @@ SELECT
   END AS origem_detectada
 FROM public.receivables r
 JOIN auth.users u ON u.id = r.user_id
-WHERE lower(u.email) = lower('fernandolima@ampliauto.com.br')
+WHERE u.id = '17b289f6-d449-4dde-9f0e-06cf1dfe2c5c'
   AND r.vehicle_id IS NULL
 ORDER BY r.created_at DESC
 LIMIT 30;
@@ -72,7 +73,7 @@ SELECT
   left(coalesce(r.responsavel_pagamento, r.observacoes, ''), 100) AS texto
 FROM public.receivables r
 JOIN auth.users u ON u.id = r.user_id
-WHERE lower(u.email) = lower('fernandolima@ampliauto.com.br')
+WHERE u.id = '17b289f6-d449-4dde-9f0e-06cf1dfe2c5c'
   AND r.vehicle_id IS NULL
   AND upper(r.status::text) IN ('EM_ABERTO', 'AGUARDANDO_LANCAMENTO')
   AND coalesce(r.financeiro_aprovado_contas_receber, false) = false
@@ -84,7 +85,7 @@ ORDER BY r.created_at DESC;
 SELECT count(*) AS afetados_pela_migracao_aguardando
 FROM public.receivables r
 JOIN auth.users u ON u.id = r.user_id
-WHERE lower(u.email) = lower('fernandolima@ampliauto.com.br')
+WHERE u.id = '17b289f6-d449-4dde-9f0e-06cf1dfe2c5c'
   AND r.vehicle_id IS NULL
   AND upper(r.status::text) = 'AGUARDANDO_LANCAMENTO'
   AND r.period_end IS NOT NULL;
@@ -100,6 +101,6 @@ SELECT
   m.summary
 FROM public.finance_migration_runs m
 JOIN auth.users u ON u.id = m.user_id
-WHERE lower(u.email) = lower('fernandolima@ampliauto.com.br')
+WHERE u.id = '17b289f6-d449-4dde-9f0e-06cf1dfe2c5c'
 ORDER BY m.created_at DESC
 LIMIT 10;

@@ -1,7 +1,8 @@
 -- =============================================================================
 -- Busca os 9 mensalistas informados — vencimento 15/06/2026
 -- Rode no SQL Editor do Supabase (Ctrl+A → Run)
--- Conta: fernandolima@ampliauto.com.br
+-- UUID principal: 17b289f6-d449-4dde-9f0e-06cf1dfe2c5c
+-- Conta: fernandolima@ampliguard.com.br
 -- =============================================================================
 
 -- ► RESULTADO 1 — Busca por nome (qualquer status, com ou sem vehicle_id)
@@ -37,7 +38,7 @@ SELECT
     ELSE 'vinculado_veiculo'
   END AS tipo_registro
 FROM alvos a
-JOIN auth.users u ON lower(u.email) = lower('fernandolima@ampliauto.com.br')
+JOIN auth.users u ON u.id = '17b289f6-d449-4dde-9f0e-06cf1dfe2c5c'
 LEFT JOIN public.receivables r ON r.user_id = u.id
   AND (
     coalesce(r.responsavel_pagamento, '') ILIKE '%' || a.nome_busca || '%'
@@ -59,7 +60,7 @@ SELECT
   r.updated_at
 FROM public.receivables r
 JOIN auth.users u ON u.id = r.user_id
-WHERE lower(u.email) = lower('fernandolima@ampliauto.com.br')
+WHERE u.id = '17b289f6-d449-4dde-9f0e-06cf1dfe2c5c'
   AND r.vehicle_id IS NULL
   AND r.period_end::date = '2026-06-15'
 ORDER BY r.responsavel_pagamento, r.created_at;
@@ -85,7 +86,7 @@ SELECT
   count(r.id) FILTER (WHERE upper(r.status::text) = 'AGUARDANDO_LANCAMENTO') AS aguardando,
   count(r.id) FILTER (WHERE r.period_end::date = '2026-06-15') AS venc_15jun
 FROM alvos a
-LEFT JOIN auth.users u ON lower(u.email) = lower('fernandolima@ampliauto.com.br')
+LEFT JOIN auth.users u ON u.id = '17b289f6-d449-4dde-9f0e-06cf1dfe2c5c'
 LEFT JOIN public.receivables r ON r.user_id = u.id
   AND r.vehicle_id IS NULL
   AND (
@@ -108,7 +109,7 @@ SELECT
 FROM public.receivables r
 JOIN auth.users u ON u.id = r.user_id
 LEFT JOIN public.cash_movements cm ON cm.user_id = r.user_id AND cm.conta_id = r.id
-WHERE lower(u.email) = lower('fernandolima@ampliauto.com.br')
+WHERE u.id = '17b289f6-d449-4dde-9f0e-06cf1dfe2c5c'
   AND r.vehicle_id IS NULL
   AND r.period_end::date = '2026-06-15'
 ORDER BY r.responsavel_pagamento;
@@ -128,7 +129,7 @@ WITH alvos(nome_busca) AS (
 )
 SELECT a.nome_busca AS nome_sem_registro_no_banco
 FROM alvos a
-LEFT JOIN auth.users u ON lower(u.email) = lower('fernandolima@ampliauto.com.br')
+LEFT JOIN auth.users u ON u.id = '17b289f6-d449-4dde-9f0e-06cf1dfe2c5c'
 LEFT JOIN public.receivables r ON r.user_id = u.id
   AND r.vehicle_id IS NULL
   AND (
