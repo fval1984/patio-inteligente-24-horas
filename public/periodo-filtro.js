@@ -58,6 +58,9 @@
     if (!s) return "";
     const dateOnly = s.match(/^(\d{4}-\d{2}-\d{2})(?!T)/);
     if (dateOnly) return dateOnly[1];
+    if (typeof globalThis !== "undefined" && globalThis.datasBr && typeof globalThis.datasBr.ymd === "function") {
+      return globalThis.datasBr.ymd(s) || "";
+    }
     const dt = new Date(s);
     if (Number.isNaN(dt.getTime())) return "";
     return dt.getFullYear() + "-" + pad(dt.getMonth() + 1) + "-" + pad(dt.getDate());

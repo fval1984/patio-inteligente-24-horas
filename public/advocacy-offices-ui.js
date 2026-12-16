@@ -38,16 +38,18 @@
 
   function fmtDate(iso) {
     if (!iso) return "—";
+    if (global.datasBr) return global.datasBr.formatDate(iso);
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return "—";
-    return d.toLocaleDateString("pt-BR");
+    return d.toLocaleDateString("pt-BR", { timeZone: "America/Recife" });
   }
 
   function fmtDateTime(iso) {
     if (!iso) return "—";
+    if (global.datasBr) return global.datasBr.formatDateTime(iso);
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return "—";
-    return d.toLocaleString("pt-BR");
+    return d.toLocaleString("pt-BR", { timeZone: "America/Recife", hour12: false });
   }
 
   function injectStyles() {
@@ -866,7 +868,7 @@
     const capture = document.getElementById("aoReportCapture");
     if (!capture) return;
     const logo = "/assets/ampliguard-marca.png?v=20260917logo2";
-    const now = new Date().toLocaleString("pt-BR");
+    const now = global.datasBr ? global.datasBr.formatDateTime(new Date()) : new Date().toLocaleString("pt-BR", { timeZone: "America/Recife", hour12: false });
     const k = svc().computeReport({
       vehicles: ctxData().vehicles,
       offices: ctxData().offices,

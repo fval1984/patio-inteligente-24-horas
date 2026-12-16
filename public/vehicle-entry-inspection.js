@@ -378,7 +378,8 @@
   function fmtDateTime(iso) {
     if (!iso) return "—";
     try {
-      return new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+      if (global.datasBr) return global.datasBr.formatDateTime(iso);
+      return new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Recife", hour12: false, dateStyle: "short", timeStyle: "short" });
     } catch (e) {
       return iso;
     }

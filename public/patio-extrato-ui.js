@@ -150,7 +150,7 @@
       partners: st.partners || [],
       ...towCtx(),
     });
-    lastReport.emitidoEm = new Date().toLocaleString("pt-BR");
+    lastReport.emitidoEm = global.datasBr ? global.datasBr.formatDateTime(new Date()) : new Date().toLocaleString("pt-BR", { timeZone: "America/Recife", hour12: false });
     return lastReport;
   }
 
@@ -173,7 +173,7 @@
       cash: st.cash || [],
       partners: st.partners || [],
     });
-    lastResumo.emitidoEm = new Date().toLocaleString("pt-BR");
+    lastResumo.emitidoEm = global.datasBr ? global.datasBr.formatDateTime(new Date()) : new Date().toLocaleString("pt-BR", { timeZone: "America/Recife", hour12: false });
     return lastResumo;
   }
 

@@ -142,17 +142,19 @@
   function formatLongDate() {
     try {
       return new Date().toLocaleDateString("pt-BR", {
+        timeZone: "America/Recife",
         weekday: "long",
         day: "numeric",
         month: "long",
         year: "numeric",
       });
     } catch (e) {
-      return new Date().toLocaleDateString("pt-BR");
+      return global.datasBr ? global.datasBr.formatDate(new Date()) : new Date().toLocaleDateString("pt-BR", { timeZone: "America/Recife" });
     }
   }
 
   function formatClock() {
+    if (global.datasBr) return global.datasBr.formatTime(new Date());
     const d = new Date();
     return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   }

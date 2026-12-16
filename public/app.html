@@ -7985,6 +7985,7 @@
     <link rel="stylesheet" href="/ampliguard-mobile.css?v=20261123patioframe1" />
     <link rel="stylesheet" href="/vehicle-plate-ui.css?v=20261112plate12" />
     <link rel="stylesheet" href="/ampliguard-ds.css?v=20261124placa1" />
+    <link rel="stylesheet" href="/datas-br.css?v=20261216datas1" />
     <link rel="stylesheet" href="/vehicle-labels.css?v=20261109qr2" />
     <link rel="stylesheet" href="/vehicle-id-ficha.css?v=20261201ficha3" />
     <link rel="stylesheet" href="/cobranca-module.css?v=20261116vis1" />
@@ -11454,6 +11455,7 @@
     </div>
 
     <!-- Supabase no mesmo domínio: evita falha no celular quando CDN externa é bloqueada -->
+    <script src="/datas-br.js?v=20261216datas1"></script>
     <script src="/vendor/supabase.umd.js"></script>
     <script src="/finance-persist-audit.js?v=20260605persist"></script>
     <script src="/finance-restore-settled-plan.js?v=20260818restore7"></script>
@@ -15939,18 +15941,20 @@
       }
 
       function formatDateTime(value) {
+        if (window.datasBr) return window.datasBr.formatDateTime(value);
         if (!value) return "-";
         const date = new Date(value);
         const dd = String(date.getDate()).padStart(2, "0");
         const mm = String(date.getMonth() + 1).padStart(2, "0");
-        const yy = String(date.getFullYear()).slice(-2);
+        const yyyy = String(date.getFullYear());
         const hh = String(date.getHours()).padStart(2, "0");
         const min = String(date.getMinutes()).padStart(2, "0");
-        return `${dd}-${mm}-${yy} ${hh}:${min}`;
+        return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
       }
 
       /** Data em dd/mm/aaaa (ex.: recibo). */
       function formatDateBr(value) {
+        if (window.datasBr) return window.datasBr.formatDate(value);
         if (!value) return "-";
         const s = String(value).trim();
         if (isCalendarYmd(s)) {
@@ -15966,18 +15970,19 @@
       }
 
       function formatDate(value) {
+        if (window.datasBr) return window.datasBr.formatDate(value);
         if (!value) return "-";
         const s = String(value).trim();
         if (isCalendarYmd(s)) {
           const [y, m, d] = s.split("-");
-          return `${d}-${m}-${y.slice(-2)}`;
+          return `${d}/${m}/${y}`;
         }
         const date = new Date(value);
         if (Number.isNaN(date.getTime())) return "-";
         const dd = String(date.getDate()).padStart(2, "0");
         const mm = String(date.getMonth() + 1).padStart(2, "0");
-        const yy = String(date.getFullYear()).slice(-2);
-        return `${dd}-${mm}-${yy}`;
+        const yyyy = String(date.getFullYear());
+        return `${dd}/${mm}/${yyyy}`;
       }
 
       function boolLabel(v) {
@@ -16152,6 +16157,7 @@
 
       function toYmdLocal(value) {
         if (!value) return null;
+        if (window.datasBr) return window.datasBr.ymd(value) || null;
         const d = new Date(value);
         if (Number.isNaN(d.getTime())) return null;
         const y = d.getFullYear();
@@ -20655,6 +20661,7 @@
 
       function toLocalYmd(value) {
         if (!value) return null;
+        if (window.datasBr) return window.datasBr.ymd(value) || null;
         const s = String(value).trim();
         if (isCalendarYmd(s)) return s;
         const d = new Date(s.includes("T") ? s : `${s.slice(0, 10)}T12:00:00`);
@@ -27350,8 +27357,15 @@
       }
 
       function vrpRemocaoDataHora(iso) {
+        if (!iso) return { data: "", hora: "" };
+        if (window.datasBr) {
+          const data = window.datasBr.formatDate(iso);
+          const hora = window.datasBr.formatTime(iso);
+          if (data === "-") return { data: "", hora: "" };
+          return { data, hora };
+        }
         const date = new Date(iso);
-        if (!iso || Number.isNaN(date.getTime())) return { data: "", hora: "" };
+        if (Number.isNaN(date.getTime())) return { data: "", hora: "" };
         const dd = String(date.getDate()).padStart(2, "0");
         const mm = String(date.getMonth() + 1).padStart(2, "0");
         const yyyy = String(date.getFullYear());

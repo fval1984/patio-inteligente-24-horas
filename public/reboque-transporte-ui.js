@@ -65,9 +65,10 @@
 
   function fmtWhen(iso) {
     if (!iso) return "—";
+    if (global.datasBr) return global.datasBr.formatDateTime(iso);
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return esc(String(iso).slice(0, 16));
-    return d.toLocaleString("pt-BR");
+    return d.toLocaleString("pt-BR", { timeZone: "America/Recife", hour12: false });
   }
 
   function normalizePartner(p) {

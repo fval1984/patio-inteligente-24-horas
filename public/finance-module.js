@@ -5867,7 +5867,7 @@
     const total = list.reduce((s, r) => s + Number(r.valor || 0), 0);
     const logoUrl = financeReceberClienteLogoUrl();
     const logoFallback = financeReceberClienteLogoFallbackUrl();
-    const emitido = typeof formatDateTime === "function" ? formatDateTime(new Date().toISOString()) : new Date().toLocaleString("pt-BR");
+    const emitido = typeof formatDateTime === "function" ? formatDateTime(new Date().toISOString()) : (window.datasBr ? window.datasBr.formatDateTime(new Date()) : new Date().toLocaleString("pt-BR", { timeZone: "America/Recife", hour12: false }));
     const destLines = [];
     if (ctx.destinatario && ctx.destinatario !== "—") destLines.push(`<p><strong>${escapeHtml(ctx.destinatario)}</strong></p>`);
     if (ctx.partner) {
@@ -6048,7 +6048,7 @@
 
       pdf.setFontSize(8.5);
       pdf.setTextColor(71, 85, 105);
-      const meta = `Emitido: ${typeof formatDateTime === "function" ? formatDateTime(new Date().toISOString()) : new Date().toLocaleString("pt-BR")}`;
+      const meta = `Emitido: ${typeof formatDateTime === "function" ? formatDateTime(new Date().toISOString()) : (window.datasBr ? window.datasBr.formatDateTime(new Date()) : new Date().toLocaleString("pt-BR", { timeZone: "America/Recife", hour12: false }))}`;
       pdf.text(meta, marginX, y);
       y += 16;
 

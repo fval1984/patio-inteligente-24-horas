@@ -51,10 +51,11 @@
   }
 
   function fmtWhen(date) {
+    if (global.datasBr) return global.datasBr.formatDateTime(date);
     try {
-      return date.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+      return date.toLocaleString("pt-BR", { timeZone: "America/Recife", hour12: false, dateStyle: "short", timeStyle: "short" });
     } catch (_e) {
-      return date.toLocaleString("pt-BR");
+      return date.toLocaleString("pt-BR", { timeZone: "America/Recife", hour12: false });
     }
   }
 

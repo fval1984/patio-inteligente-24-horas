@@ -210,7 +210,7 @@
     color: #fff !important;
   }
 
-  button:not(.vei-class-btn):not(.vei-cell-btn):not(.header-menu-trigger):not(.patio-mob-info-btn),
+  button:not(.vei-class-btn):not(.vei-cell-btn):not(.header-menu-trigger):not(.patio-mob-info-btn):not(.ag-data-calbtn):not(.ag-data-cal button),
   .auth-tab {
     min-height: var(--mob-btn-h);
   }

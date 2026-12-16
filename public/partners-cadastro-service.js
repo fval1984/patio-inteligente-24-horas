@@ -539,7 +539,8 @@
       String(yest.getDate()).padStart(2, "0");
     if (ymd === y) return "Ontem";
     if (Number.isNaN(d.getTime())) return ymd;
-    return d.toLocaleDateString("pt-BR");
+    if (typeof globalThis !== "undefined" && globalThis.datasBr) return globalThis.datasBr.formatDate(ymd);
+    return d.toLocaleDateString("pt-BR", { timeZone: "America/Recife" });
   }
 
   function buildPartnerSummary(partner, ctx) {
@@ -587,10 +588,16 @@
 
   function pushHistorico(hist, item) {
     const now = new Date();
-    const data = item.data || now.toLocaleDateString("pt-BR");
+    const data =
+      item.data ||
+      (typeof globalThis !== "undefined" && globalThis.datasBr
+        ? globalThis.datasBr.formatDate(now)
+        : now.toLocaleDateString("pt-BR", { timeZone: "America/Recife" }));
     const hora =
       item.hora ||
-      now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+      (typeof globalThis !== "undefined" && globalThis.datasBr
+        ? globalThis.datasBr.formatTime(now)
+        : now.toLocaleTimeString("pt-BR", { timeZone: "America/Recife", hour: "2-digit", minute: "2-digit", hour12: false }));
     const entry = {
       id: "h_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
       acao: item.acao,

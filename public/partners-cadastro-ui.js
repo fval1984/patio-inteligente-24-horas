@@ -1247,7 +1247,7 @@
       const existing = _documentos[Number(idx)] || {};
       const d = {
         id: existing.id || uid(),
-        data: existing.data || new Date().toLocaleDateString("pt-BR"),
+        data: existing.data || (global.datasBr ? global.datasBr.formatDate(new Date()) : new Date().toLocaleDateString("pt-BR", { timeZone: "America/Recife" })),
         usuario: existing.usuario,
         path: existing.path,
         url: existing.url,
@@ -1721,7 +1721,7 @@
           id: uid(),
           nome: "",
           tipo: "OUTROS",
-          data: new Date().toLocaleDateString("pt-BR"),
+          data: global.datasBr ? global.datasBr.formatDate(new Date()) : new Date().toLocaleDateString("pt-BR", { timeZone: "America/Recife" }),
         });
         const list = document.getElementById("pcDocumentosList");
         if (list) list.insertAdjacentHTML("beforeend", renderDocRow(_documentos[_documentos.length - 1], _documentos.length - 1, false));
@@ -1899,7 +1899,8 @@
     if (!at) return "—";
     const d = new Date(at);
     if (Number.isNaN(d.getTime())) return at;
-    return d.toLocaleString("pt-BR");
+    if (global.datasBr) return global.datasBr.formatDateTime(d);
+    return d.toLocaleString("pt-BR", { timeZone: "America/Recife", hour12: false });
   }
 
   function seeFinanceNow(options) {

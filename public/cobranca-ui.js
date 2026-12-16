@@ -375,7 +375,7 @@
   function buildPreviewDoc(lines, extra) {
     const sums = svc().selectedSummary(lines);
     const now = new Date();
-    const geradoEm = now.toLocaleString("pt-BR");
+    const geradoEm = global.datasBr ? global.datasBr.formatDateTime(now) : now.toLocaleString("pt-BR", { timeZone: "America/Recife", hour12: false });
     return {
       numero: extra?.numero || 0,
       parceiroNome: currentMeta.nome,
@@ -715,7 +715,11 @@
       diarias: lines.reduce((s, l) => s + Number(l.diarias || 0), 0),
       outros: lines.reduce((s, l) => s + Number(l.outros || 0), 0),
       total: Number(row.valor_total || 0),
-      geradoEm: row.data_geracao ? new Date(row.data_geracao).toLocaleString("pt-BR") : "",
+      geradoEm: row.data_geracao
+        ? global.datasBr
+          ? global.datasBr.formatDateTime(row.data_geracao)
+          : new Date(row.data_geracao).toLocaleString("pt-BR", { timeZone: "America/Recife", hour12: false })
+        : "",
       lines,
       cobrancaId: row.id,
     };
@@ -1228,7 +1232,11 @@
       diarias: previewLines.reduce((s, l) => s + Number(l.diarias || 0), 0),
       outros: previewLines.reduce((s, l) => s + Number(l.outros || 0), 0),
       total: Number(currentCharge.valor_total || 0),
-      geradoEm: currentCharge.data_geracao ? new Date(currentCharge.data_geracao).toLocaleString("pt-BR") : "",
+      geradoEm: currentCharge.data_geracao
+        ? global.datasBr
+          ? global.datasBr.formatDateTime(currentCharge.data_geracao)
+          : new Date(currentCharge.data_geracao).toLocaleString("pt-BR", { timeZone: "America/Recife", hour12: false })
+        : "",
       lines: previewLines,
       cobrancaId: currentCharge.id,
     };
