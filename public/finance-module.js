@@ -5251,38 +5251,43 @@
   }
 
   function financeOpenCaixaEdit(id) {
-    const alvo = financeCaixaAlvo(id);
-    if (!financeCaixaMovGravado(alvo.mov) && !alvo.receivable && !alvo.payable) {
-      alert("Não foi possível localizar este registro.");
-      return;
-    }
-    financeCaixaEditId = String(id);
-    const mov = alvo.mov;
-    const titulo = alvo.receivable || alvo.payable;
-    const dataEl = document.getElementById("finCaixaEditData");
-    const valorEl = document.getElementById("finCaixaEditValor");
-    const formaEl = document.getElementById("finCaixaEditForma");
-    const descEl = document.getElementById("finCaixaEditDescricao");
-    const ymdFonte = mov?.data_movimento || mov?.created_at || titulo?.data_pagamento || "";
-    const ymd = typeof toLocalYmd === "function" ? toLocalYmd(ymdFonte) : "";
-    const valorFonte = mov && Number(mov.valor) > 0 ? Number(mov.valor) : Number(titulo?.valor || 0);
-    const formaFonte = String(mov?.forma_pagamento || titulo?.forma_pagamento || "").trim();
-    if (dataEl) dataEl.value = ymd || "";
-    if (valorEl) valorEl.value = String(valorFonte || 0);
-    if (formaEl) {
-      const has = [...formaEl.options].some((opt) => opt.value === formaFonte);
-      if (formaFonte && !has) {
-        const extra = document.createElement("option");
-        extra.value = formaFonte;
-        extra.textContent = formaFonte;
-        formaEl.appendChild(extra);
+    try {
+      const alvo = financeCaixaAlvo(id);
+      if (!financeCaixaMovGravado(alvo.mov) && !alvo.receivable && !alvo.payable) {
+        alert("Não foi possível localizar este registro.");
+        return;
       }
-      formaEl.value = formaFonte;
+      financeCaixaEditId = String(id);
+      const mov = alvo.mov;
+      const titulo = alvo.receivable || alvo.payable;
+      const dataEl = document.getElementById("finCaixaEditData");
+      const valorEl = document.getElementById("finCaixaEditValor");
+      const formaEl = document.getElementById("finCaixaEditForma");
+      const descEl = document.getElementById("finCaixaEditDescricao");
+      const ymdFonte = mov?.data_movimento || mov?.created_at || titulo?.data_pagamento || "";
+      const ymd = typeof toLocalYmd === "function" ? toLocalYmd(ymdFonte) : "";
+      const valorFonte = mov && Number(mov.valor) > 0 ? Number(mov.valor) : Number(titulo?.valor || 0);
+      const formaFonte = String(mov?.forma_pagamento || titulo?.forma_pagamento || "").trim();
+      if (dataEl) dataEl.value = ymd || "";
+      if (valorEl) valorEl.value = String(valorFonte || 0);
+      if (formaEl) {
+        const has = [...formaEl.options].some((opt) => opt.value === formaFonte);
+        if (formaFonte && !has) {
+          const extra = document.createElement("option");
+          extra.value = formaFonte;
+          extra.textContent = formaFonte;
+          formaEl.appendChild(extra);
+        }
+        formaEl.value = formaFonte;
+      }
+      if (descEl) descEl.value = mov ? financeCaixaDescricaoEditavel(mov) : financeCaixaDescricaoEditavel(titulo || {});
+      const modal = document.getElementById("finCaixaEditModal");
+      if (modal && modal.parentElement !== document.body) document.body.appendChild(modal);
+      modal?.classList.remove("hidden");
+    } catch (err) {
+      console.error("financeOpenCaixaEdit", err);
+      alert("Não foi possível abrir a edição deste lançamento. Atualize a página e tente de novo.");
     }
-    if (descEl) descEl.value = mov ? financeCaixaDescricaoEditavel(mov) : financeCaixaDescricaoEditavel(titulo || {});
-    const modal = document.getElementById("finCaixaEditModal");
-    if (modal && modal.parentElement !== document.body) document.body.appendChild(modal);
-    modal?.classList.remove("hidden");
   }
 
   function financeOpenCaixaDelete(id) {

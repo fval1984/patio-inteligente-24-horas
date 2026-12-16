@@ -2407,15 +2407,28 @@
   }
 
   function partnersCadastroOpenEdit(partner, opts) {
-    const normFn = global.normalizePartnerRecord || (svc() && svc().normalizePartnerRecord);
-    const p = normFn ? normFn(partner) : partner;
-    editingPartnerId = p.id || null;
-    const mode = opts && opts.tab === "resumo" ? "detalhes" : "edit";
-    openModal(p, mode, _lastCtx || {});
-    if (opts && opts.tab) {
-      setTimeout(function () {
-        setActiveTab(opts.tab);
-      }, 0);
+    try {
+      if (!partner) {
+        alert("Não foi possível carregar os dados deste parceiro para edição. Atualize a lista e tente de novo.");
+        return;
+      }
+      const normFn = global.normalizePartnerRecord || (svc() && svc().normalizePartnerRecord);
+      const p = normFn ? normFn(partner) : partner;
+      if (!p || (p.id == null && !p.nome)) {
+        alert("Não foi possível carregar os dados deste parceiro para edição. Atualize a lista e tente de novo.");
+        return;
+      }
+      editingPartnerId = p.id || null;
+      const mode = opts && opts.tab === "resumo" ? "detalhes" : "edit";
+      openModal(p, mode, _lastCtx || {});
+      if (opts && opts.tab) {
+        setTimeout(function () {
+          setActiveTab(opts.tab);
+        }, 0);
+      }
+    } catch (err) {
+      console.error("partnersCadastroOpenEdit", err);
+      alert("Não foi possível abrir a edição deste parceiro. Atualize a página e tente de novo.");
     }
   }
 

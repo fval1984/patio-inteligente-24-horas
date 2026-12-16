@@ -7985,7 +7985,7 @@
     <link rel="stylesheet" href="/ampliguard-mobile.css?v=20261123patioframe1" />
     <link rel="stylesheet" href="/vehicle-plate-ui.css?v=20261112plate12" />
     <link rel="stylesheet" href="/ampliguard-ds.css?v=20261124placa1" />
-    <link rel="stylesheet" href="/datas-br.css?v=20261216datas1" />
+    <link rel="stylesheet" href="/datas-br.css?v=20261216datas2" />
     <link rel="stylesheet" href="/vehicle-labels.css?v=20261109qr2" />
     <link rel="stylesheet" href="/vehicle-id-ficha.css?v=20261201ficha3" />
     <link rel="stylesheet" href="/cobranca-module.css?v=20261116vis1" />
@@ -11455,13 +11455,13 @@
     </div>
 
     <!-- Supabase no mesmo domínio: evita falha no celular quando CDN externa é bloqueada -->
-    <script src="/datas-br.js?v=20261216datas1"></script>
+    <script src="/datas-br.js?v=20261216datas2"></script>
     <script src="/vendor/supabase.umd.js"></script>
     <script src="/finance-persist-audit.js?v=20260605persist"></script>
     <script src="/finance-restore-settled-plan.js?v=20260818restore7"></script>
     <script src="/caderneta-situacao.js?v=20261201cad1"></script>
     <script src="/ficha-consulta-painel.js?v=20261201ficha3"></script>
-    <script src="/finance-module.js?v=20261211visaogeral1"></script>
+    <script src="/finance-module.js?v=20261216edit1"></script>
     <script src="/acerto-parcial.js?v=20261202pgparcial1"></script>
     <script src="/finance-notas-transporte.js?v=20261111nt1"></script>
     <script src="/payment-receipt.js?v=20261005recibo10"></script>
@@ -11480,7 +11480,7 @@
     <script src="/financial-partner-dashboard-ui.js?v=20260902contrast1"></script>
     <script src="/partners-cadastro-service.js?v=20261027gestor2"></script>
     <script src="/partner-managers-service.js?v=20260909partners2"></script>
-    <script src="/partners-cadastro-ui.js?v=20261112pp1"></script>
+    <script src="/partners-cadastro-ui.js?v=20261216edit1"></script>
     <script src="/reboque-transporte-service.js?v=20261021reboque1"></script>
     <script src="/reboque-transporte-ui.js?v=20261126nfreb1"></script>
     <script src="/dashboard-metrics-service.js?v=20261112dash4"></script>
@@ -18544,8 +18544,10 @@
 
       function toLocalInput(dateValue) {
         if (!dateValue) return "";
-        const date = new Date(dateValue);
+        const date = dateValue instanceof Date ? dateValue : new Date(dateValue);
+        if (Number.isNaN(date.getTime())) return "";
         const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+        if (Number.isNaN(local.getTime())) return "";
         return local.toISOString().slice(0, 16);
       }
 
@@ -28808,6 +28810,15 @@
       }
 
       function openVehicleModal(mode, vehicle, opts = {}) {
+        try {
+          openVehicleModalUnsafe(mode, vehicle, opts);
+        } catch (err) {
+          console.error("openVehicleModal", err);
+          alert("Não foi possível abrir o formulário de edição. Atualize a página e tente de novo.");
+        }
+      }
+
+      function openVehicleModalUnsafe(mode, vehicle, opts = {}) {
         if (isVisualizador) {
           alert("O perfil Visualizador é somente consulta. Não é possível cadastrar ou editar veículos.");
           return;
@@ -28818,6 +28829,10 @@
         }
         if (isGestorPista && (mode === "edit" || mode === "cr")) {
           alert("O gestor de pista não pode editar nem concluir o registro (CR) de veículos já cadastrados.");
+          return;
+        }
+        if ((mode === "edit" || mode === "cr") && (!vehicle || vehicle.id == null || vehicle.id === "")) {
+          alert("Não foi possível carregar os dados deste registro para edição. Atualize a lista e tente de novo.");
           return;
         }
         vehicleFormMode = mode === "cr" ? "cr" : mode === "edit" ? "edit" : "create";
@@ -29561,13 +29576,19 @@
       let workflowModalConfig = null;
       function openDateModal({ title, label, type = "date", value = "" }) {
         return new Promise((resolve) => {
-          dateModalResolver = resolve;
-          dateModalTitle.textContent = title || "Selecionar data";
-          dateModalLabel.textContent = label || (type === "datetime-local" ? "Data e hora" : "Data");
-          dateModalInput.type = type;
-          dateModalInput.value = value || "";
-          dateModal.classList.remove("hidden");
-          // showPicker exige gesto do usuário; deixamos o usuário abrir o calendário.
+          try {
+            dateModalResolver = resolve;
+            dateModalTitle.textContent = title || "Selecionar data";
+            dateModalLabel.textContent = label || (type === "datetime-local" ? "Data e hora" : "Data");
+            dateModalInput.type = type;
+            dateModalInput.value = value || "";
+            dateModal.classList.remove("hidden");
+            // showPicker exige gesto do usuário; deixamos o usuário abrir o calendário.
+          } catch (err) {
+            console.error("openDateModal", err);
+            alert("Não foi possível abrir o seletor de data. Atualize a página e tente de novo.");
+            resolve(null);
+          }
         });
       }
 

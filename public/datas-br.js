@@ -431,11 +431,18 @@
   }
 
   function syncView(input, view) {
-    if (document.activeElement === view) return;
-    view.value = viewText(input);
-    view.disabled = input.disabled;
-    view.readOnly = input.readOnly;
-    view.required = input.required;
+    if (!input || !view || input === view) return;
+    if (document.activeElement === view) {
+      if (view.disabled !== input.disabled) view.disabled = input.disabled;
+      if (view.readOnly !== input.readOnly) view.readOnly = input.readOnly;
+      if (view.required !== input.required) view.required = input.required;
+      return;
+    }
+    const next = viewText(input);
+    if (view.value !== next) view.value = next;
+    if (view.disabled !== input.disabled) view.disabled = input.disabled;
+    if (view.readOnly !== input.readOnly) view.readOnly = input.readOnly;
+    if (view.required !== input.required) view.required = input.required;
   }
 
   function enhanceInput(input) {
@@ -519,42 +526,53 @@
   function start() {
     if (typeof document === "undefined") return;
     enhance(document);
+    let observing = true;
     const obs = new MutationObserver((records) => {
-      records.forEach((rec) => {
-        rec.addedNodes.forEach((node) => {
-          if (!node || node.nodeType !== 1) return;
-          if (node.matches && node.matches('input[type="date"], input[type="datetime-local"], input[type="month"]')) enhanceInput(node);
-          else enhance(node);
-        });
-        if (rec.type === "attributes" && rec.target && rec.target.matches && rec.target.matches("input")) {
-          const wrap = rec.target.closest && rec.target.closest(".ag-data-wrap");
-          const view = wrap && wrap.querySelector(".ag-data-view");
-          if (rec.attributeName === "type") {
-            rec.target.dataset.agDataBr = "";
-            if (wrap) {
-              rec.target.classList.remove("ag-data-native");
-              wrap.parentNode.insertBefore(rec.target, wrap);
-              wrap.remove();
+      if (!observing) return;
+      observing = false;
+      try {
+        records.forEach((rec) => {
+          rec.addedNodes.forEach((node) => {
+            if (!node || node.nodeType !== 1) return;
+            if (node.classList && (node.classList.contains("ag-data-view") || node.classList.contains("ag-data-calbtn") || node.classList.contains("ag-data-wrap"))) return;
+            if (node.matches && node.matches('input[type="date"], input[type="datetime-local"], input[type="month"]')) enhanceInput(node);
+            else enhance(node);
+          });
+          if (rec.type === "attributes" && rec.target && rec.target.matches && rec.target.matches("input")) {
+            if (rec.target.classList.contains("ag-data-view")) return;
+            const wrap = rec.target.closest && rec.target.closest(".ag-data-wrap");
+            const view = wrap && wrap.querySelector(".ag-data-view");
+            if (rec.attributeName === "type") {
+              rec.target.dataset.agDataBr = "";
+              if (wrap) {
+                rec.target.classList.remove("ag-data-native");
+                wrap.parentNode.insertBefore(rec.target, wrap);
+                wrap.remove();
+              }
+              enhanceInput(rec.target);
+              return;
             }
-            enhanceInput(rec.target);
-            return;
+            if (view) {
+              const type = rec.target.getAttribute("type");
+              const placeholder = type === "month" ? "MM/AAAA" : type === "datetime-local" ? "DD/MM/AAAA HH:mm" : "DD/MM/AAAA";
+              const maxLength = type === "month" ? 7 : type === "datetime-local" ? 16 : 10;
+              if (view.placeholder !== placeholder) view.placeholder = placeholder;
+              if (view.maxLength !== maxLength) view.maxLength = maxLength;
+              syncView(rec.target, view);
+            } else {
+              enhanceInput(rec.target);
+            }
           }
-          if (view) {
-            const type = rec.target.getAttribute("type");
-            view.placeholder = type === "month" ? "MM/AAAA" : type === "datetime-local" ? "DD/MM/AAAA HH:mm" : "DD/MM/AAAA";
-            view.maxLength = type === "month" ? 7 : type === "datetime-local" ? 16 : 10;
-            syncView(rec.target, view);
-          } else {
-            enhanceInput(rec.target);
-          }
-        }
-      });
+        });
+      } finally {
+        observing = true;
+      }
     });
     obs.observe(document.documentElement, {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["type", "disabled", "readonly", "required", "value"],
+      attributeFilter: ["type", "disabled", "readonly", "required"],
     });
     document.addEventListener("click", (ev) => {
       if (!openPop) return;
