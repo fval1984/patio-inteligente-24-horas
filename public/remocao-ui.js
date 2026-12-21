@@ -287,8 +287,10 @@
 
   async function mount() {
     bindOnce();
+    if (typeof global.__agSetNavCollapsed === "function") global.__agSetNavCollapsed(true);
+    if (screen !== "form" && screen !== "emitir" && screen !== "descricao") render();
     await reload();
-    if (screen !== "form" && screen !== "emitir" && screen !== "descricao" && screen !== "descricao-livre") render();
+    if (screen === "lista" || screen === "fiscal") render();
   }
 
   function paintList() {
@@ -365,8 +367,8 @@
     return (
       '<div class="subnav" style="margin-bottom:14px">' +
       '<button type="button" data-rem-action="tab-lista"' + (active === "lista" ? ' class="active"' : "") + ">Serviços</button>" +
-      '<button type="button" data-rem-action="tab-fiscal"' + (active === "fiscal" ? ' class="active"' : "") + ">Dados fiscais</button>" +
       '<button type="button" data-rem-action="tab-descricao"' + (active === "descricao" ? ' class="active"' : "") + ">Gerador de texto</button>" +
+      '<button type="button" data-rem-action="tab-fiscal"' + (active === "fiscal" ? ' class="active"' : "") + ">Dados fiscais</button>" +
       "</div>"
     );
   }
@@ -803,26 +805,23 @@
   function descricaoLivreHtml() {
     if (!livreEditado) livreTexto = textoDescricaoLivre();
     return (
-      '<div class="rem-shell">' +
-      '<div class="rem-head"><div><h2>Remoção</h2>' +
-      '<p class="notice">Serviços de reboque do prestador. O aceite é do usuário principal. Os valores não entram em entradas, saídas, caixa, faturamento, dashboard nem relatórios.</p></div></div>' +
+      '<div class="rem-shell rem-gerador-shell">' +
       tabs("descricao") +
-      '<div class="section-card"><h2>Gerador de texto</h2>' +
-      '<p class="notice">Ferramenta independente. Não depende de veículo nem de serviço cadastrado.</p>' +
+      '<div class="section-card rem-gerador-card"><h2>Gerador de texto</h2>' +
       (livreMsg ? '<p class="notice" id="remDescLivreMsg">' + esc(livreMsg) + "</p>" : "") +
       '<div class="form-grid">' +
       campoLivre("veiculo", "Veículo", livre.veiculo) +
       campoLivre("placa", "Placa", livre.placa) +
-      campoLivre("data", "Data (DD/MM/AAAA)", livre.data, ' inputmode="numeric" placeholder="DD/MM/AAAA" maxlength="10"') +
+      campoLivre("data", "Data", livre.data, ' inputmode="numeric" placeholder="DD/MM/AAAA" maxlength="10"') +
       campoLivre("origem", "Origem", livre.origem) +
       campoLivre("destino", "Destino", livre.destino) +
-      campoLivre("valor", "Valor total (R$)", livre.valor, ' inputmode="decimal"') +
+      campoLivre("valor", "Valor total", livre.valor, ' inputmode="decimal"') +
       "</div>" +
-      '<label for="remGeradorTexto">Texto gerado</label>' +
+      '<label for="remGeradorTexto">Texto</label>' +
       '<textarea id="remGeradorTexto" class="textarea rem-gerador-texto" rows="8">' + esc(textoGeradorAtual()) + "</textarea>" +
       '<div class="form-actions">' +
       '<button type="button" data-rem-action="copiar-descricao-livre">Copiar texto</button>' +
-      '<button type="button" class="secondary" data-rem-action="limpar-descricao-livre">Limpar campos e restaurar texto padrão</button>' +
+      '<button type="button" class="secondary" data-rem-action="limpar-descricao-livre">Limpar</button>' +
       "</div></div></div>"
     );
   }

@@ -52,13 +52,22 @@
   padding: 6px 8px;
   font-size: 12px;
 }
+#viewRemocao .rem-gerador-shell .subnav {
+  margin-top: 0;
+}
+#viewRemocao .rem-gerador-card h2 {
+  margin-top: 0;
+}
 #viewRemocao .rem-gerador-texto {
+  display: block;
   width: 100%;
-  min-height: 180px;
+  min-height: 220px;
   margin: 8px 0 12px;
   white-space: pre-wrap;
   font: inherit;
   line-height: 1.5;
+  color: inherit;
+  background: var(--card, #fff);
 }
 #viewRemocao .rem-desc-livre-texto {
   margin: 12px 0;
