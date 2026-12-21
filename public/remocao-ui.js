@@ -35,6 +35,7 @@
   let missingTable = false;
   let pagamentoTabelaAusente = false;
   let busy = false;
+  let proximaTela = "";
 
   function sb() {
     return global.supabaseClient || null;
@@ -285,9 +286,28 @@
     }
   }
 
+  function telaAtual() {
+    return screen === "descricao-livre" ? "gerador" : "servicos";
+  }
+
+  function preparar(qual) {
+    proximaTela = qual === "gerador" ? "gerador" : "servicos";
+  }
+
+  function aplicarEntrada() {
+    if (proximaTela === "gerador") {
+      screen = "descricao-livre";
+      livreMsg = "";
+    } else if (proximaTela === "servicos") {
+      screen = "lista";
+      formError = "";
+    }
+    proximaTela = "";
+  }
+
   async function mount() {
     bindOnce();
-    if (typeof global.__agSetNavCollapsed === "function") global.__agSetNavCollapsed(true);
+    aplicarEntrada();
     if (screen !== "form" && screen !== "emitir" && screen !== "descricao") render();
     await reload();
     if (screen === "lista" || screen === "fiscal") render();
@@ -1146,5 +1166,5 @@
     render();
   }
 
-  global.remocaoUi = { mount: mount };
+  global.remocaoUi = { mount: mount, preparar: preparar, tela: telaAtual };
 })(typeof window !== "undefined" ? window : globalThis);

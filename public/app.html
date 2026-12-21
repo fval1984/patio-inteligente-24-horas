@@ -7989,7 +7989,7 @@
     <link rel="stylesheet" href="/vehicle-labels.css?v=20261109qr2" />
     <link rel="stylesheet" href="/vehicle-id-ficha.css?v=20261221print1" />
     <link rel="stylesheet" href="/cobranca-module.css?v=20261116vis1" />
-    <link rel="stylesheet" href="/remocao.css?v=20261221ger2" />
+    <link rel="stylesheet" href="/remocao.css?v=20261221ger3" />
     <link rel="stylesheet" href="/caixa-operacional.css?v=20261126entradas1" />
   </head>
   <body class="auth-screen-active">
@@ -8073,10 +8073,16 @@
               <span class="ag-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg></span>
               <span class="dashboard-system-btn__title">Dashboard</span>
             </button>
-            <button type="button" class="dashboard-system-btn" id="dashboardOpenRemocao" data-ag-go="remocao">
-              <span class="ag-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>
-              <span class="dashboard-system-btn__title">Remoção</span>
-            </button>
+            <div class="ag-nav-group" data-nav-module="remocao">
+              <button type="button" class="dashboard-system-btn" id="dashboardOpenRemocao" aria-expanded="false" aria-controls="agNavRemocaoSub">
+                <span class="ag-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>
+                <span class="dashboard-system-btn__title">Remoção</span>
+              </button>
+              <div class="ag-nav-sub" id="agNavRemocaoSub">
+                <button type="button" class="ag-nav-subbtn" id="dashboardRemocaoServicos" data-ag-go="remocao:servicos">Serviços de remoção</button>
+                <button type="button" class="ag-nav-subbtn" id="dashboardRemocaoGerador" data-ag-go="remocao:gerador">Gerador de texto</button>
+              </div>
+            </div>
             <div class="ag-nav-group" data-nav-module="patio">
               <button type="button" class="dashboard-system-btn" id="dashboardOpenPatio" aria-expanded="false" aria-controls="agNavPatioSub">
                 <span class="ag-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 4l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span>
@@ -11509,8 +11515,8 @@
     <script src="/advocacy-offices-ui.js?v=20261022parceiro1"></script>
     <script src="/cobranca-service.js?v=20261116cx6"></script>
     <script src="/cobranca-ui.js?v=20261126libfin1"></script>
-    <script src="/remocao-service.js?v=20261221ger2"></script>
-    <script src="/remocao-ui.js?v=20261221ger2"></script>
+    <script src="/remocao-service.js?v=20261221ger3"></script>
+    <script src="/remocao-ui.js?v=20261221ger3"></script>
     <script src="/finance-caixa-hub.js?v=20261116caixa1"></script>
     <script src="/periodo-filtro.js?v=20261123periodo1"></script>
     <script src="/vinculo-filtros.js?v=20261124per1"></script>
@@ -12657,11 +12663,17 @@
         if (!go) return;
         rememberUserNavigation();
         if (typeof isPrestadorRemocao !== "undefined" && isPrestadorRemocao) {
+          if (typeof window.remocaoUi?.preparar === "function") {
+            window.remocaoUi.preparar(go === "remocao:gerador" ? "gerador" : "servicos");
+          }
           openMainView("remocao");
           syncAgSideNav();
           return;
         }
-        if (go === "remocao") {
+        if (go === "remocao" || go.indexOf("remocao:") === 0) {
+          if (typeof window.remocaoUi?.preparar === "function") {
+            window.remocaoUi.preparar(go === "remocao:gerador" ? "gerador" : "servicos");
+          }
           openMainView("remocao");
           syncAgSideNav();
           return;
@@ -12717,7 +12729,11 @@
         else if (visible("viewLista")) key = "lista:" + (currentListaView || "vnp");
         else if (visible("viewConfiguracoes")) key = "config:" + (typeof currentConfigSubview !== "undefined" ? currentConfigSubview : "dados");
         else if (visible("viewBiExecutivo")) key = "bi";
-        else if (visible("viewRemocao")) key = "remocao";
+        else if (visible("viewRemocao")) {
+          key = window.remocaoUi && typeof window.remocaoUi.tela === "function" && window.remocaoUi.tela() === "gerador"
+            ? "remocao:gerador"
+            : "remocao:servicos";
+        }
         else if (visible("viewDashboard")) key = "dashboard";
         nav.querySelectorAll("[data-ag-go]").forEach((btn) => {
           btn.classList.toggle("is-current", btn.getAttribute("data-ag-go") === key);
