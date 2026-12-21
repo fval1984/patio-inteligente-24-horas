@@ -144,6 +144,47 @@ assert.strictEqual(tudo.quantidade, 3);
 assert.strictEqual(tudo.valorTotal, 150);
 assert.notStrictEqual(resumo.valorTotal, tudo.valorTotal, "total acompanha só o filtro");
 
+const rostan = {
+  user_id: "prestador-1",
+  favorecido: "Rostan Alexsandro de Albuquerque",
+  documento_rotulo: "CNPJ",
+  documento: "17.402.374/0001-36",
+  banco: "Banco do Brasil (001)",
+  agencia: "5740-1",
+  conta: "44.928-8",
+  pix_rotulo: "PIX (CPF)",
+  pix: "031.996.354-31",
+};
+const descricao = svc.descricaoServico(servico({ valor: 1680.5, data_servico: "2026-11-02" }), rostan);
+assert.strictEqual(descricao.ok, true, descricao.error || "descrição");
+assert.strictEqual(
+  descricao.texto,
+  [
+    "Serviço de transporte de veículo automotor por reboque (guincho).",
+    "",
+    "Veículo: Fiat Uno",
+    "Placa: ABC1D23",
+    "Data: 02/11/2026",
+    "Origem: Recife",
+    "Destino: Olinda",
+    "Valor total: R$ 1.680,50.",
+    "",
+    "Dados para pagamento:",
+    "Rostan Alexsandro de Albuquerque",
+    "CNPJ: 17.402.374/0001-36",
+    "Banco do Brasil (001)",
+    "Agência: 5740-1",
+    "Conta Corrente: 44.928-8",
+    "PIX (CPF): 031.996.354-31.",
+  ].join("\n")
+);
+assert.strictEqual(svc.descricaoServico(servico({ prestador_user_id: "prestador-2" }), rostan).ok, false, "não usa pagamento de outro prestador");
+assert.strictEqual(svc.descricaoServico(servico(), null).ok, false, "sem cadastro não gera");
+assert.strictEqual(svc.cadastroDoPrestador(rostan, "prestador-2"), null);
+assert.strictEqual(svc.validatePagamento(rostan).ok, true);
+assert.strictEqual(svc.validatePagamento({ favorecido: "Outro" }).ok, false);
+assert.ok(snap.snapshot.texto.indexOf("17.402.374/0001-36") < 0, "descrição não altera o texto fiscal");
+
 const impacto = svc.impactosFinanceiros();
 assert.strictEqual(impacto.entradas, false);
 assert.strictEqual(impacto.saidas, false);

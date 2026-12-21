@@ -88,6 +88,79 @@
     return roundMoney(parseMoney(v)).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   }
 
+  function textoLimpo(v) {
+    return String(v == null ? "" : v).trim();
+  }
+
+  function formatValorDescricao(v) {
+    return formatMoney(v).replace(/\u00a0/g, " ").replace(/\s+/g, " ").replace(/^R\$\s?/, "").trim();
+  }
+
+  function pagamentoDescricao(cadastro) {
+    const p = cadastro || {};
+    return {
+      user_id: textoLimpo(p.user_id),
+      favorecido: textoLimpo(p.favorecido),
+      documento_rotulo: textoLimpo(p.documento_rotulo) || "CNPJ",
+      documento: textoLimpo(p.documento),
+      banco: textoLimpo(p.banco),
+      agencia: textoLimpo(p.agencia),
+      conta: textoLimpo(p.conta),
+      pix_rotulo: textoLimpo(p.pix_rotulo) || "PIX (CPF)",
+      pix: textoLimpo(p.pix).replace(/\.$/, ""),
+    };
+  }
+
+  function validatePagamento(input) {
+    const value = pagamentoDescricao(input);
+    const errors = [];
+    if (value.favorecido.length < 3) errors.push("Informe o nome do favorecido.");
+    if (!value.documento) errors.push("Informe o documento do favorecido.");
+    if (!value.banco) errors.push("Informe o banco.");
+    if (!value.agencia) errors.push("Informe a agência.");
+    if (!value.conta) errors.push("Informe a conta corrente.");
+    if (!value.pix) errors.push("Informe a chave PIX.");
+    return { ok: errors.length === 0, errors: errors, value: value };
+  }
+
+  function cadastroDoPrestador(cadastro, prestadorUserId) {
+    const id = textoLimpo(prestadorUserId);
+    if (!id || !cadastro || textoLimpo(cadastro.user_id) !== id) return null;
+    return cadastro;
+  }
+
+  function descricaoServico(servico, cadastro) {
+    const row = servico || {};
+    const proprio = cadastroDoPrestador(cadastro, row.prestador_user_id);
+    if (!proprio) {
+      return { ok: false, error: "Cadastre os dados para pagamento deste prestador." };
+    }
+    const check = validatePagamento(proprio);
+    if (!check.ok) {
+      return { ok: false, error: "Cadastre os dados para pagamento deste prestador." };
+    }
+    const p = check.value;
+    const texto = [
+      "Serviço de transporte de veículo automotor por reboque (guincho).",
+      "",
+      "Veículo: " + textoLimpo(row.marca_modelo),
+      "Placa: " + textoLimpo(row.placa),
+      "Data: " + formatDateBr(row.data_servico),
+      "Origem: " + textoLimpo(row.origem),
+      "Destino: " + textoLimpo(row.destino),
+      "Valor total: R$ " + formatValorDescricao(row.valor) + ".",
+      "",
+      "Dados para pagamento:",
+      p.favorecido,
+      p.documento_rotulo + ": " + p.documento,
+      p.banco,
+      "Agência: " + p.agencia,
+      "Conta Corrente: " + p.conta,
+      p.pix_rotulo + ": " + p.pix + ".",
+    ].join("\n");
+    return { ok: true, texto: texto };
+  }
+
   function formatCnpj(v) {
     const d = digits(v).slice(0, 14);
     if (d.length !== 14) return String(v || "").trim();
@@ -553,6 +626,10 @@
     isPrestador: isPrestador,
     parseMoney: parseMoney,
     formatMoney: formatMoney,
+    formatValorDescricao: formatValorDescricao,
+    validatePagamento: validatePagamento,
+    cadastroDoPrestador: cadastroDoPrestador,
+    descricaoServico: descricaoServico,
     formatCnpj: formatCnpj,
     cnpjValido: cnpjValido,
     cnpjEmpresa: cnpjEmpresa,

@@ -462,6 +462,56 @@ GRANT SELECT, INSERT, UPDATE ON public.remocao_credenciais TO authenticated;
 GRANT SELECT, INSERT, UPDATE ON public.remocao_servicos TO authenticated;
 GRANT SELECT, INSERT, UPDATE ON public.remocao_documentos TO authenticated;
 
+CREATE TABLE IF NOT EXISTS public.remocao_pagamentos (
+  user_id uuid PRIMARY KEY REFERENCES auth.users (id) ON DELETE CASCADE,
+  owner_user_id uuid NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,
+  favorecido text NOT NULL DEFAULT '',
+  documento_rotulo text NOT NULL DEFAULT 'CNPJ',
+  documento text NOT NULL DEFAULT '',
+  banco text NOT NULL DEFAULT '',
+  agencia text NOT NULL DEFAULT '',
+  conta text NOT NULL DEFAULT '',
+  pix_rotulo text NOT NULL DEFAULT 'PIX (CPF)',
+  pix text NOT NULL DEFAULT '',
+  updated_at timestamptz NOT NULL DEFAULT timezone('utc', now())
+);
+
+COMMENT ON TABLE public.remocao_pagamentos IS
+  'Dados para pagamento da descrição do serviço de remoção. Cada linha pertence a um prestador.';
+
+ALTER TABLE public.remocao_pagamentos ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS remocao_pagamentos_select ON public.remocao_pagamentos;
+CREATE POLICY remocao_pagamentos_select ON public.remocao_pagamentos
+  FOR SELECT TO authenticated
+  USING (user_id = auth.uid() OR owner_user_id = auth.uid());
+
+DROP POLICY IF EXISTS remocao_pagamentos_insert ON public.remocao_pagamentos;
+CREATE POLICY remocao_pagamentos_insert ON public.remocao_pagamentos
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    (
+      user_id = auth.uid()
+      AND public.auth_is_prestador_remocao()
+      AND public.patio_data_owner_match(owner_user_id)
+    )
+    OR owner_user_id = auth.uid()
+  );
+
+DROP POLICY IF EXISTS remocao_pagamentos_update ON public.remocao_pagamentos;
+CREATE POLICY remocao_pagamentos_update ON public.remocao_pagamentos
+  FOR UPDATE TO authenticated
+  USING (
+    (user_id = auth.uid() AND public.auth_is_prestador_remocao())
+    OR owner_user_id = auth.uid()
+  )
+  WITH CHECK (
+    (user_id = auth.uid() AND public.auth_is_prestador_remocao())
+    OR owner_user_id = auth.uid()
+  );
+
+GRANT SELECT, INSERT, UPDATE ON public.remocao_pagamentos TO authenticated;
+
 -- O prestador não lê nem grava o restante do sistema.
 CREATE OR REPLACE FUNCTION public._ampli_prestador_lock_table(p_table regclass, p_select boolean)
 RETURNS void

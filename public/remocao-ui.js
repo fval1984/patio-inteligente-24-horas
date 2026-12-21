@@ -12,6 +12,7 @@
   let rows = [];
   let docs = [];
   let emitentes = [];
+  let pagamentos = [];
   let credencial = null;
   let filters = { de: "", ate: "", placa: "", contratante: "", prestadorId: "", status: "" };
   let selected = {};
@@ -21,7 +22,14 @@
   let formError = "";
   let listError = "";
   let fiscalMsg = "";
+  let pagamentoMsg = "";
+  let descricaoId = "";
+  let descricaoTexto = "";
+  let descricaoMsg = "";
+  let pagamentoPrestadorId = "";
+  let pagamentoRascunho = null;
   let missingTable = false;
+  let pagamentoTabelaAusente = false;
   let busy = false;
 
   function sb() {
@@ -109,6 +117,17 @@
     host.addEventListener("click", onClick);
     host.addEventListener("input", onFilter);
     host.addEventListener("change", onFilter);
+    host.addEventListener("change", onPagamentoPrestador);
+  }
+
+  function onPagamentoPrestador(event) {
+    const el = event.target.closest("[data-rem-pag-prestador]");
+    if (!el || !root().contains(el)) return;
+    pagamentoPrestadorId = el.value;
+    pagamentoMsg = "";
+    pagamentoRascunho = null;
+    screen = "fiscal";
+    render();
   }
 
   function onFilter(event) {
@@ -137,7 +156,13 @@
     } else if (action === "tab-fiscal") {
       screen = "fiscal";
       fiscalMsg = "";
+      pagamentoMsg = "";
+      pagamentoRascunho = null;
       render();
+    } else if (action === "gerar-descricao") {
+      abrirDescricao(rowById(id));
+    } else if (action === "copiar-descricao") {
+      await copiarDescricao();
     } else if (action === "novo") {
       editingId = "";
       draft = blankDraft();
@@ -176,6 +201,8 @@
       await cancelarDocumento(rowById(id));
     } else if (action === "salvar-fiscal") {
       await salvarFiscal();
+    } else if (action === "salvar-pagamento") {
+      await salvarPagamento();
     } else if (action === "toggle") {
       if (selected[id]) delete selected[id];
       else selected[id] = true;
@@ -223,6 +250,11 @@
     if (svc().isPrestador(me)) eq = eq.eq("user_id", me.userId);
     const em = await eq;
     emitentes = em.error ? [] : em.data || [];
+    let pq = client.from("remocao_pagamentos").select("*").eq("owner_user_id", me.ownerId);
+    if (svc().isPrestador(me)) pq = pq.eq("user_id", me.userId);
+    const pag = await pq;
+    pagamentoTabelaAusente = !!(pag.error && isMissing(pag.error));
+    pagamentos = pag.error ? [] : pag.data || [];
     if (svc().isPrestador(me)) {
       const cred = await client
         .from("remocao_credenciais")
@@ -238,7 +270,7 @@
   async function mount() {
     bindOnce();
     await reload();
-    if (screen !== "form" && screen !== "emitir") render();
+    if (screen !== "form" && screen !== "emitir" && screen !== "descricao") render();
   }
 
   function paintList() {
@@ -274,6 +306,7 @@
       buttons.push(actionBtn("Imprimir", "imprimir", doc.id, "secondary"));
     }
     if (svc().canCancel(me, row, doc)) buttons.push(actionBtn("Cancelar documento", "cancelar-doc", row.id, "secondary"));
+    buttons.push(actionBtn("Gerar descrição do serviço", "gerar-descricao", row.id, "secondary"));
     const motivo = row.status === svc().STATUS.DEVOLVIDO_CORRECAO && row.devolucao_motivo
       ? '<p class="notice rem-motivo">' + esc(row.devolucao_motivo) + "</p>"
       : "";
@@ -304,6 +337,7 @@
     if (screen === "form") host.innerHTML = formHtml();
     else if (screen === "fiscal") host.innerHTML = fiscalHtml();
     else if (screen === "emitir") host.innerHTML = emitirHtml();
+    else if (screen === "descricao") host.innerHTML = descricaoHtml();
     else host.innerHTML = listaHtml();
     if (screen === "lista") paintList();
   }
@@ -380,7 +414,7 @@
 
   function input(name, label, type, value, span) {
     return (
-      '<div class="' + (span || "") + '"><label>' + esc(label) + "</label><input name='" + name + "' data-rem-field='" + name + "' type='" + type + "' value='" + esc(value || "") + '" /></div>'
+      '<div class="' + (span || "") + '"><label>' + esc(label) + "</label><input name='" + name + "' data-rem-field='" + name + "' type='" + type + "' value='" + esc(value || "") + "' /></div>"
     );
   }
 
@@ -679,6 +713,218 @@
     render();
   }
 
+  function pagamentoDoServico(row) {
+    if (!row) return null;
+    return svc().cadastroDoPrestador(
+      pagamentos.find(function (item) {
+        return String(item.user_id) === String(row.prestador_user_id || "");
+      }) || null,
+      row.prestador_user_id
+    );
+  }
+
+  function abrirDescricao(row) {
+    if (!row) return;
+    if (pagamentoTabelaAusente) {
+      alert("Os dados para pagamento ainda não estão disponíveis. Tente de novo em instantes.");
+      return;
+    }
+    const gerado = svc().descricaoServico(row, pagamentoDoServico(row));
+    if (!gerado.ok) {
+      alert(gerado.error);
+      return;
+    }
+    descricaoId = row.id;
+    descricaoTexto = gerado.texto;
+    descricaoMsg = "";
+    screen = "descricao";
+    render();
+  }
+
+  function descricaoHtml() {
+    return (
+      '<div class="section-card"><h2>Gerar descrição do serviço</h2>' +
+      '<p class="notice">O texto usa os dados já cadastrados nesta remoção e o pagamento deste prestador. Você pode editar antes de copiar.</p>' +
+      (descricaoMsg ? '<p class="notice" id="remDescricaoMsg">' + esc(descricaoMsg) + "</p>" : "") +
+      '<label for="remDescricaoTexto">Descrição</label>' +
+      '<textarea id="remDescricaoTexto" class="textarea rem-descricao-texto" rows="16">' + esc(descricaoTexto) + "</textarea>" +
+      '<div class="form-actions">' +
+      '<button type="button" data-rem-action="copiar-descricao">Copiar descrição</button>' +
+      '<button type="button" class="secondary" data-rem-action="tab-lista">Voltar</button></div></div>'
+    );
+  }
+
+  async function copiarDescricao() {
+    const area = root() && root().querySelector("#remDescricaoTexto");
+    const texto = area ? area.value : descricaoTexto;
+    descricaoTexto = texto;
+    let ok = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(texto);
+        ok = true;
+      }
+    } catch (err) {
+      ok = false;
+    }
+    if (!ok && area) {
+      area.focus();
+      area.select();
+      try {
+        ok = document.execCommand("copy");
+      } catch (err) {
+        ok = false;
+      }
+    }
+    descricaoMsg = ok ? "Descrição copiada." : "Não foi possível copiar. Selecione o texto e copie manualmente.";
+    render();
+    const again = root() && root().querySelector("#remDescricaoTexto");
+    if (again) again.value = texto;
+  }
+
+  function pagamentoAtual(userId) {
+    if (pagamentoRascunho) return pagamentoRascunho;
+    return pagamentos.find(function (item) {
+      return String(item.user_id) === String(userId || "");
+    }) || {};
+  }
+
+  function pagamentoCamposHtml(atual) {
+    const p = atual || {};
+    return (
+      '<div class="form-grid">' +
+      pagInput("favorecido", "Favorecido", p.favorecido, "full") +
+      pagInput("documento_rotulo", "Tipo do documento", p.documento_rotulo || "CNPJ") +
+      pagInput("documento", "Documento", p.documento) +
+      pagInput("banco", "Banco", p.banco, "full") +
+      pagInput("agencia", "Agência", p.agencia) +
+      pagInput("conta", "Conta corrente", p.conta) +
+      pagInput("pix_rotulo", "Tipo da chave PIX", p.pix_rotulo || "PIX (CPF)") +
+      pagInput("pix", "Chave PIX", p.pix) +
+      "</div>"
+    );
+  }
+
+  function pagInput(name, label, value, span) {
+    return (
+      '<div class="' + (span || "") + '"><label>' + esc(label) + '</label><input name="pag_' + name + '" data-rem-pag="' + name + '" type="text" value="' + esc(value || "") + '" /></div>'
+    );
+  }
+
+  function readPagamentoFields() {
+    const host = root();
+    const out = {};
+    host.querySelectorAll("[data-rem-pag]").forEach(function (el) {
+      out[el.getAttribute("data-rem-pag")] = el.value;
+    });
+    return out;
+  }
+
+  function pagamentoSecaoHtml() {
+    const me = actor();
+    if (pagamentoTabelaAusente) {
+      return '<div class="section-card"><h2>Dados para pagamento</h2><p class="notice">Os dados para pagamento ainda não estão disponíveis.</p></div>';
+    }
+    if (svc().isPrestador(me)) {
+      return (
+        '<div class="section-card"><h2>Dados para pagamento</h2>' +
+        '<p class="notice">Estes dados entram só na descrição dos seus serviços. Eles podem ser alterados aqui.</p>' +
+        (pagamentoMsg ? '<p class="notice">' + esc(pagamentoMsg) + "</p>" : "") +
+        pagamentoCamposHtml(pagamentoAtual(me.userId)) +
+        "<div class='form-actions'><button type='button' data-rem-action='salvar-pagamento'>Salvar dados para pagamento</button></div></div>"
+      );
+    }
+    const ids = {};
+    pagamentos.forEach(function (item) { if (item.user_id) ids[item.user_id] = item.favorecido || item.user_id; });
+    emitentes.forEach(function (item) { if (item.user_id && !ids[item.user_id]) ids[item.user_id] = item.razao_social || item.user_id; });
+    rows.forEach(function (row) { if (row.prestador_user_id && !ids[row.prestador_user_id]) ids[row.prestador_user_id] = row.prestador_nome || row.prestador_user_id; });
+    const opcoes = Object.keys(ids);
+    if (!pagamentoPrestadorId && opcoes.length === 1) pagamentoPrestadorId = opcoes[0];
+    const escolhido = pagamentoPrestadorId;
+    const select = opcoes.length
+      ? '<div><label>Prestador</label><select data-rem-pag-prestador="1">' +
+        '<option value="">Selecione</option>' +
+        opcoes.map(function (id) {
+          return '<option value="' + esc(id) + '"' + (escolhido === id ? " selected" : "") + ">" + esc(ids[id]) + "</option>";
+        }).join("") +
+        "</select></div>"
+      : '<p class="notice">Nenhum prestador com dados para pagamento.</p>';
+    return (
+      '<div class="section-card"><h2>Dados para pagamento dos prestadores</h2>' +
+      '<p class="notice">Cada prestador tem o próprio cadastro. Os dados de um prestador não entram na descrição de outro.</p>' +
+      (pagamentoMsg ? '<p class="notice">' + esc(pagamentoMsg) + "</p>" : "") +
+      select +
+      (escolhido ? pagamentoCamposHtml(pagamentoAtual(escolhido)) + "<div class='form-actions'><button type='button' data-rem-action='salvar-pagamento'>Salvar dados para pagamento</button></div>" : "") +
+      "</div>"
+    );
+  }
+
+  async function salvarPagamento() {
+    if (busy) return;
+    const me = actor();
+    const alvo = svc().isPrestador(me) ? me.userId : pagamentoPrestadorId;
+    if (!alvo) {
+      pagamentoMsg = "Selecione o prestador.";
+      screen = "fiscal";
+      render();
+      return;
+    }
+    if (svc().isPrestador(me) && String(alvo) !== String(me.userId)) return;
+    const check = svc().validatePagamento(readPagamentoFields());
+    if (!check.ok) {
+      pagamentoMsg = check.errors.join(" ");
+      pagamentoRascunho = readPagamentoFields();
+      screen = "fiscal";
+      render();
+      return;
+    }
+    busy = true;
+    const payload = {
+      user_id: alvo,
+      owner_user_id: me.ownerId,
+      favorecido: check.value.favorecido,
+      documento_rotulo: check.value.documento_rotulo,
+      documento: check.value.documento,
+      banco: check.value.banco,
+      agencia: check.value.agencia,
+      conta: check.value.conta,
+      pix_rotulo: check.value.pix_rotulo,
+      pix: check.value.pix,
+      updated_at: new Date().toISOString(),
+    };
+    const existente = pagamentos.find(function (item) { return String(item.user_id) === String(alvo); });
+    let error = null;
+    if (existente) {
+      const upd = await sb().from("remocao_pagamentos").update({
+        favorecido: payload.favorecido,
+        documento_rotulo: payload.documento_rotulo,
+        documento: payload.documento,
+        banco: payload.banco,
+        agencia: payload.agencia,
+        conta: payload.conta,
+        pix_rotulo: payload.pix_rotulo,
+        pix: payload.pix,
+        updated_at: payload.updated_at,
+      }).eq("user_id", alvo).eq("owner_user_id", me.ownerId);
+      error = upd.error;
+    } else {
+      const ins = await sb().from("remocao_pagamentos").insert(payload);
+      error = ins.error;
+    }
+    busy = false;
+    if (error) {
+      pagamentoMsg = error.message || "Não foi possível salvar os dados para pagamento.";
+      screen = "fiscal";
+      render();
+      return;
+    }
+    pagamentoMsg = "Dados para pagamento salvos.";
+    pagamentoRascunho = null;
+    await reload();
+    screen = "fiscal";
+    render();
+  }
+
   function fiscalHtml() {
     const me = actor();
     if (!svc().isPrestador(me)) {
@@ -692,7 +938,8 @@
         tabs("fiscal") +
         '<p class="notice">Cada prestador emite pelo próprio CNPJ. As credenciais do emissor ficam visíveis só para o prestador que as cadastrou.</p>' +
         '<table class="table stacked"><thead><tr><th>Razão social</th><th>CNPJ</th><th>Município</th><th>Ambiente</th></tr></thead><tbody>' +
-        linhas + "</tbody></table></div>"
+        linhas + "</tbody></table></div>" +
+        pagamentoSecaoHtml()
       );
     }
     const atual = emitentes[0] || {};
@@ -722,7 +969,8 @@
       input("pix", "PIX", "text", atual.pix) +
       '<div class="full"><label>Token do emissor</label><input data-rem-field="token_emissor" type="password" autocomplete="new-password" placeholder="' + esc(tokenHint) + '" /></div>' +
       '<div class="full"><label>Observação do certificado</label><input data-rem-field="certificado_obs" type="text" value="' + esc((credencial && credencial.certificado_obs) || "") + '" /></div>' +
-      "</div><div class='form-actions'><button type='button' data-rem-action='salvar-fiscal'>Salvar dados fiscais</button></div></div>"
+      "</div><div class='form-actions'><button type='button' data-rem-action='salvar-fiscal'>Salvar dados fiscais</button></div></div>" +
+      pagamentoSecaoHtml()
     );
   }
 
