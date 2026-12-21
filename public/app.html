@@ -11548,28 +11548,38 @@
         }
       }
 
-      /** html2canvas só quando precisa (ficha PNG / lista PDF) — uma única carga partilhada */
+      /** html2canvas e jsPDF: ficheiro local primeiro, CDN só se o local falhar. */
+      function loadExternalScript(src) {
+        return new Promise(function (resolve, reject) {
+          var s = document.createElement("script");
+          s.async = true;
+          s.src = src;
+          s.onload = function () {
+            resolve();
+          };
+          s.onerror = function () {
+            reject(new Error(src));
+          };
+          document.head.appendChild(s);
+        });
+      }
+
       let html2canvasLoadPromise = null;
       function loadHtml2Canvas() {
         if (window.html2canvas) return Promise.resolve(window.html2canvas);
         if (html2canvasLoadPromise) return html2canvasLoadPromise;
-        html2canvasLoadPromise = new Promise(function (resolve, reject) {
-          var s = document.createElement("script");
-          s.async = true;
-          s.src = "https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js";
-          s.onload = function () {
-            if (window.html2canvas) resolve(window.html2canvas);
-            else {
-              html2canvasLoadPromise = null;
-              reject(new Error("html2canvas"));
-            }
-          };
-          s.onerror = function () {
+        html2canvasLoadPromise = loadExternalScript("/vendor/html2canvas.min.js")
+          .catch(function () {
+            return loadExternalScript("https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js");
+          })
+          .then(function () {
+            if (window.html2canvas) return window.html2canvas;
+            throw new Error("html2canvas");
+          })
+          .catch(function (err) {
             html2canvasLoadPromise = null;
-            reject(new Error("html2canvas"));
-          };
-          document.head.appendChild(s);
-        });
+            throw err;
+          });
         return html2canvasLoadPromise;
       }
 
@@ -11577,19 +11587,18 @@
       function loadJsPdf() {
         if (window.jspdf && window.jspdf.jsPDF) return Promise.resolve();
         if (jsPdfLoadPromise) return jsPdfLoadPromise;
-        jsPdfLoadPromise = new Promise(function (resolve, reject) {
-          var s = document.createElement("script");
-          s.async = true;
-          s.src = "https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js";
-          s.onload = function () {
-            resolve();
-          };
-          s.onerror = function () {
+        jsPdfLoadPromise = loadExternalScript("/vendor/jspdf.umd.min.js")
+          .catch(function () {
+            return loadExternalScript("https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js");
+          })
+          .then(function () {
+            if (window.jspdf && window.jspdf.jsPDF) return;
+            throw new Error("jspdf");
+          })
+          .catch(function (err) {
             jsPdfLoadPromise = null;
-            reject(new Error("jspdf"));
-          };
-          document.head.appendChild(s);
-        });
+            throw err;
+          });
         return jsPdfLoadPromise;
       }
       window.loadJsPdf = loadJsPdf;
@@ -27994,22 +28003,86 @@
         window.addEventListener("afterprint", fichaTipo2ClearPrintLayout);
       }
 
+      let fichaDownloadBusy = false;
+
+      function fichaDownloadErrorText(err) {
+        const msg = String((err && err.message) || err || "").trim();
+        return msg || "erro desconhecido";
+      }
+
+      function setFichaDownloadButton(btn, busy, idleLabel) {
+        if (!btn) return;
+        btn.disabled = !!busy;
+        btn.textContent = busy ? "Gerando ficha..." : idleLabel;
+      }
+
+      function downloadFichaBlob(blob, filename) {
+        if (!blob || !blob.size) throw new Error("O arquivo gerado ficou vazio.");
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        link.rel = "noopener";
+        link.style.display = "none";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        const ios = /iPad|iPhone|iPod/.test(navigator.userAgent || "") || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        if (ios) {
+          const opened = window.open(url, "_blank");
+          if (!opened) {
+            const retry = document.createElement("a");
+            retry.href = url;
+            retry.download = filename;
+            retry.target = "_blank";
+            retry.rel = "noopener";
+            retry.textContent = "Toque para baixar a ficha";
+            retry.style.cssText = "position:fixed;left:12px;right:12px;bottom:18px;z-index:5000;padding:12px 14px;border-radius:10px;background:#0f3d2e;color:#fff;text-align:center;text-decoration:none;font-weight:700;";
+            document.body.appendChild(retry);
+            setTimeout(() => retry.remove(), 20000);
+          }
+        }
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      }
+
+      function saveFichaPdf(pdf, filename) {
+        downloadFichaBlob(pdf.output("blob"), filename);
+      }
+
       async function downloadVehicleIdFichaPdfFn() {
-        if (!vehicleIdFichaCapture || vehicleIdFichaModal?.classList.contains("hidden")) return;
+        const btn = document.getElementById("downloadVehicleIdFichaPdf");
+        if (fichaDownloadBusy) return;
+        if (!vehicleIdFichaCapture || vehicleIdFichaModal?.classList.contains("hidden")) {
+          alert("Abra a ficha do veículo antes de baixar.");
+          return;
+        }
+        if (/A carregar ficha/i.test(vehicleIdFichaCapture.textContent || "")) {
+          alert("A ficha ainda está a carregar. Aguarde e tente de novo.");
+          return;
+        }
         const tipo = vehicleIdFichaModal.dataset.fichaTipo === "2" ? "tipo2" : "tipo1";
         const placa = String(vehicleIdFichaModal.dataset.openPlate || vehicleIdFichaTitle?.textContent || "veiculo")
           .replace(/[^\w.-]+/g, "-")
           .replace(/^-|-$/g, "")
           .slice(0, 40);
+        fichaDownloadBusy = true;
+        setFichaDownloadButton(btn, true, "Baixar PDF");
         let h2c;
         try {
           await loadJsPdf();
           h2c = await loadHtml2Canvas();
         } catch (e) {
-          alert("Não foi possível carregar a ferramenta de PDF. Verifique a internet.");
+          fichaDownloadBusy = false;
+          setFichaDownloadButton(btn, false, "Baixar PDF");
+          alert("Não foi possível baixar a ficha. A ferramenta de PDF não carregou. Tente de novo.");
           return;
         }
-        if (!h2c) return;
+        if (!h2c) {
+          fichaDownloadBusy = false;
+          setFichaDownloadButton(btn, false, "Baixar PDF");
+          alert("Não foi possível baixar a ficha. A ferramenta de imagem não carregou. Tente de novo.");
+          return;
+        }
         if (tipo === "tipo2") {
           const host = document.createElement("div");
           try {
@@ -28101,24 +28174,27 @@
               const x = margin + (contentWmm - drawW) / 2;
               pdf.addImage(sliceCanvas.toDataURL("image/png"), "PNG", x, margin, drawW, drawH);
             });
-            pdf.save(`ficha-tipo2-${placa || "veiculo"}.pdf`);
+            saveFichaPdf(pdf, `ficha-tipo2-${placa || "veiculo"}.pdf`);
           } catch (e) {
             console.error(e);
-            alert("Não foi possível gerar o PDF neste aparelho.");
+            alert("Não foi possível baixar a ficha. " + fichaDownloadErrorText(e) + ". Tente de novo.");
           } finally {
             host.remove();
+            fichaDownloadBusy = false;
+            setFichaDownloadButton(btn, false, "Baixar PDF");
           }
           return;
         }
         const jsPdfCtor = window.jspdf?.jsPDF;
-        if (!jsPdfCtor) return;
         try {
+          if (!jsPdfCtor) throw new Error("A ferramenta de PDF não ficou disponível.");
           const canvas = await h2c(vehicleIdFichaCapture, {
             backgroundColor: "#ffffff",
             scale: 2,
             useCORS: true,
             allowTaint: true,
           });
+          if (!canvas || !canvas.width || !canvas.height) throw new Error("A captura da ficha ficou vazia.");
           const img = canvas.toDataURL("image/jpeg", 0.92);
           const pdf = new jsPdfCtor({ unit: "mm", format: "a4" });
           const pageW = 210;
@@ -28136,10 +28212,13 @@
             pdf.addImage(img, "JPEG", margin, position, imgW, imgH);
             heightLeft -= pageH - margin * 2;
           }
-          pdf.save(`ficha-tipo1-${placa || "veiculo"}.pdf`);
+          saveFichaPdf(pdf, `ficha-tipo1-${placa || "veiculo"}.pdf`);
         } catch (e) {
           console.error(e);
-          alert("Não foi possível gerar o PDF neste aparelho.");
+          alert("Não foi possível baixar a ficha. " + fichaDownloadErrorText(e) + ". Tente de novo.");
+        } finally {
+          fichaDownloadBusy = false;
+          setFichaDownloadButton(btn, false, "Baixar PDF");
         }
       }
 
@@ -29289,19 +29368,21 @@
       });
       printFicha.addEventListener("click", () => window.print());
       downloadFichaPdf?.addEventListener("click", async () => {
-        if (!fichaCapture) return;
+        if (fichaDownloadBusy) return;
+        if (!fichaCapture) {
+          alert("Não foi possível baixar a ficha. A área do histórico não foi encontrada. Tente de novo.");
+          return;
+        }
+        fichaDownloadBusy = true;
+        setFichaDownloadButton(downloadFichaPdf, true, "Baixar histórico em PDF");
         let h2c;
         try {
           await loadJsPdf();
           h2c = await loadHtml2Canvas();
-        } catch (e) {
-          alert("Não foi possível carregar a ferramenta de PDF. Verifique a internet.");
-          return;
-        }
-        const jsPdfCtor = window.jspdf?.jsPDF;
-        if (!h2c || !jsPdfCtor) return;
-        try {
+          const jsPdfCtor = window.jspdf?.jsPDF;
+          if (!h2c || !jsPdfCtor) throw new Error("A ferramenta de PDF não ficou disponível.");
           const canvas = await h2c(fichaCapture, { backgroundColor: "#ffffff", scale: 2 });
+          if (!canvas || !canvas.width || !canvas.height) throw new Error("A captura do histórico ficou vazia.");
           const img = canvas.toDataURL("image/jpeg", 0.92);
           const pdf = new jsPdfCtor({ unit: "mm", format: "a4" });
           const pageW = 210;
@@ -29323,31 +29404,38 @@
             .replace(/[^\w.-]+/g, "-")
             .replace(/^-|-$/g, "")
             .slice(0, 40);
-          pdf.save(`historico-${placa || "veiculo"}.pdf`);
+          saveFichaPdf(pdf, `historico-${placa || "veiculo"}.pdf`);
         } catch (e) {
           console.error(e);
-          alert("Não foi possível gerar o PDF neste aparelho.");
+          alert("Não foi possível baixar a ficha. " + fichaDownloadErrorText(e) + ". Tente de novo.");
+        } finally {
+          fichaDownloadBusy = false;
+          setFichaDownloadButton(downloadFichaPdf, false, "Baixar histórico em PDF");
         }
       });
       downloadFicha.addEventListener("click", async () => {
-        if (!fichaCapture) return;
-        let h2c;
-        try {
-          h2c = await loadHtml2Canvas();
-        } catch (e) {
-          alert("Não foi possível carregar a ferramenta de imagem. Verifique a internet.");
+        if (fichaDownloadBusy) return;
+        if (!fichaCapture) {
+          alert("Não foi possível baixar a ficha. A área do histórico não foi encontrada. Tente de novo.");
           return;
         }
-        if (!h2c) return;
+        fichaDownloadBusy = true;
+        setFichaDownloadButton(downloadFicha, true, "Baixar imagem");
         try {
+          const h2c = await loadHtml2Canvas();
+          if (!h2c) throw new Error("A ferramenta de imagem não ficou disponível.");
           const canvas = await h2c(fichaCapture, { backgroundColor: "#ffffff", scale: 2 });
-          const link = document.createElement("a");
-          link.href = canvas.toDataURL("image/png");
-          link.download = "ficha-veiculo.png";
-          link.click();
+          if (!canvas || !canvas.width || !canvas.height) throw new Error("A captura da imagem ficou vazia.");
+          const blob = await new Promise((resolve, reject) => {
+            canvas.toBlob((file) => (file ? resolve(file) : reject(new Error("Não foi possível montar a imagem."))), "image/png");
+          });
+          downloadFichaBlob(blob, "ficha-veiculo.png");
         } catch (e) {
           console.error(e);
-          alert("Não foi possível gerar a imagem neste aparelho.");
+          alert("Não foi possível baixar a ficha. " + fichaDownloadErrorText(e) + ". Tente de novo.");
+        } finally {
+          fichaDownloadBusy = false;
+          setFichaDownloadButton(downloadFicha, false, "Baixar imagem");
         }
       });
       closeTextModal.addEventListener("click", () => textModal.classList.add("hidden"));
