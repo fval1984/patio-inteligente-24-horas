@@ -195,7 +195,12 @@ assert.strictEqual(
   }),
   "Serviço de transporte de veículo automotor por reboque (guincho). Veículo: Fiat Uno. Placa: ABC1D23. Data: 02/11/2026. Origem: Recife. Destino: Olinda. Valor total: R$ 1.680,50. Dados para pagamento: Rostan Alexsandro de Albuquerque. CNPJ: 17.402.374/0001-36. Banco do Brasil (001). Agência: 5740-1. Conta Corrente: 44.928-8. PIX (CPF): 031.996.354-31."
 );
+assert.strictEqual(
+  svc.descricaoNotaFiscal({}),
+  "Serviço de transporte de veículo automotor por reboque (guincho). Veículo: [VEÍCULO]. Placa: [PLACA]. Data: [DATA]. Origem: [ORIGEM]. Destino: [DESTINO]. Valor total: R$ [VALOR]. Dados para pagamento: Rostan Alexsandro de Albuquerque. CNPJ: 17.402.374/0001-36. Banco do Brasil (001). Agência: 5740-1. Conta Corrente: 44.928-8. PIX (CPF): 031.996.354-31."
+);
 assert.strictEqual(svc.descricaoNotaFiscal({ veiculo: "Gol" }).indexOf("Veículo: Gol.") >= 0, true);
+assert.strictEqual(svc.descricaoNotaFiscal({ veiculo: "Gol" }).indexOf("[PLACA]") >= 0, true);
 assert.strictEqual(svc.mascaraDataLivre("02112026"), "02/11/2026");
 assert.strictEqual(svc.descricaoServico(servico({ valor: 1680.5 }), rostan).texto.indexOf("\n") >= 0, true, "a descrição da remoção cadastrada permanece em linhas");
 

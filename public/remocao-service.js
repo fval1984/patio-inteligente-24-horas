@@ -149,12 +149,12 @@
     const c = campos || {};
     return (
       "Serviço de transporte de veículo automotor por reboque (guincho). " +
-      "Veículo: " + textoLimpo(c.veiculo) + ". " +
-      "Placa: " + textoLimpo(c.placa).toUpperCase() + ". " +
-      "Data: " + mascaraDataLivre(c.data) + ". " +
-      "Origem: " + textoLimpo(c.origem) + ". " +
-      "Destino: " + textoLimpo(c.destino) + ". " +
-      "Valor total: R$ " + valorDescricaoLivre(c.valor) + ". " +
+      "Veículo: " + (textoLimpo(c.veiculo) || "[VEÍCULO]") + ". " +
+      "Placa: " + (textoLimpo(c.placa).toUpperCase() || "[PLACA]") + ". " +
+      "Data: " + (mascaraDataLivre(c.data) || "[DATA]") + ". " +
+      "Origem: " + (textoLimpo(c.origem) || "[ORIGEM]") + ". " +
+      "Destino: " + (textoLimpo(c.destino) || "[DESTINO]") + ". " +
+      "Valor total: R$ " + (valorDescricaoLivre(c.valor) || "[VALOR]") + ". " +
       PAGAMENTO_NOTA_FIXO
     );
   }

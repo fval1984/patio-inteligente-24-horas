@@ -27,6 +27,8 @@
   let descricaoTexto = "";
   let descricaoMsg = "";
   let livre = { veiculo: "", placa: "", data: "", origem: "", destino: "", valor: "" };
+  let livreTexto = "";
+  let livreEditado = false;
   let livreMsg = "";
   let pagamentoPrestadorId = "";
   let pagamentoRascunho = null;
@@ -120,6 +122,7 @@
     host.addEventListener("input", onFilter);
     host.addEventListener("change", onFilter);
     host.addEventListener("input", onDescricaoLivre);
+    host.addEventListener("input", onGeradorTexto);
     host.addEventListener("change", onPagamentoPrestador);
   }
 
@@ -170,6 +173,8 @@
       await copiarDescricaoLivre();
     } else if (action === "limpar-descricao-livre") {
       livre = { veiculo: "", placa: "", data: "", origem: "", destino: "", valor: "" };
+      livreTexto = "";
+      livreEditado = false;
       livreMsg = "";
       render();
     } else if (action === "gerar-descricao") {
@@ -361,7 +366,7 @@
       '<div class="subnav" style="margin-bottom:14px">' +
       '<button type="button" data-rem-action="tab-lista"' + (active === "lista" ? ' class="active"' : "") + ">Serviços</button>" +
       '<button type="button" data-rem-action="tab-fiscal"' + (active === "fiscal" ? ' class="active"' : "") + ">Dados fiscais</button>" +
-      '<button type="button" data-rem-action="tab-descricao"' + (active === "descricao" ? ' class="active"' : "") + ">Descrição do serviço</button>" +
+      '<button type="button" data-rem-action="tab-descricao"' + (active === "descricao" ? ' class="active"' : "") + ">Gerador de texto</button>" +
       "</div>"
     );
   }
@@ -766,6 +771,18 @@
     return svc().descricaoNotaFiscal(livre);
   }
 
+  function textoGeradorAtual() {
+    if (livreEditado && livreTexto) return livreTexto;
+    return textoDescricaoLivre();
+  }
+
+  function onGeradorTexto(event) {
+    const el = event.target.closest("#remGeradorTexto");
+    if (!el || !root() || !root().contains(el)) return;
+    livreTexto = el.value;
+    livreEditado = true;
+  }
+
   function onDescricaoLivre(event) {
     const el = event.target.closest("[data-rem-desc]");
     if (!el || !root() || !root().contains(el)) return;
@@ -777,18 +794,21 @@
     } else {
       livre[key] = el.value;
     }
-    const preview = root().querySelector("#remDescLivreTexto");
-    if (preview) preview.textContent = textoDescricaoLivre();
+    livreEditado = false;
+    livreTexto = textoDescricaoLivre();
+    const preview = root().querySelector("#remGeradorTexto");
+    if (preview) preview.value = livreTexto;
   }
 
   function descricaoLivreHtml() {
+    if (!livreEditado) livreTexto = textoDescricaoLivre();
     return (
       '<div class="rem-shell">' +
       '<div class="rem-head"><div><h2>Remoção</h2>' +
       '<p class="notice">Serviços de reboque do prestador. O aceite é do usuário principal. Os valores não entram em entradas, saídas, caixa, faturamento, dashboard nem relatórios.</p></div></div>' +
       tabs("descricao") +
-      '<div class="section-card"><h2>Descrição do serviço</h2>' +
-      '<p class="notice">Uso exclusivo para elaborar a descrição do serviço na emissão de nota fiscal.</p>' +
+      '<div class="section-card"><h2>Gerador de texto</h2>' +
+      '<p class="notice">Ferramenta independente. Não depende de veículo nem de serviço cadastrado.</p>' +
       (livreMsg ? '<p class="notice" id="remDescLivreMsg">' + esc(livreMsg) + "</p>" : "") +
       '<div class="form-grid">' +
       campoLivre("veiculo", "Veículo", livre.veiculo) +
@@ -798,16 +818,20 @@
       campoLivre("destino", "Destino", livre.destino) +
       campoLivre("valor", "Valor total (R$)", livre.valor, ' inputmode="decimal"') +
       "</div>" +
-      '<p class="rem-desc-livre-texto" id="remDescLivreTexto">' + esc(textoDescricaoLivre()) + "</p>" +
+      '<label for="remGeradorTexto">Texto gerado</label>' +
+      '<textarea id="remGeradorTexto" class="textarea rem-gerador-texto" rows="8">' + esc(textoGeradorAtual()) + "</textarea>" +
       '<div class="form-actions">' +
-      '<button type="button" data-rem-action="copiar-descricao-livre">Copiar descrição</button>' +
-      '<button type="button" class="secondary" data-rem-action="limpar-descricao-livre">Limpar campos</button>' +
+      '<button type="button" data-rem-action="copiar-descricao-livre">Copiar texto</button>' +
+      '<button type="button" class="secondary" data-rem-action="limpar-descricao-livre">Limpar campos e restaurar texto padrão</button>' +
       "</div></div></div>"
     );
   }
 
   async function copiarDescricaoLivre() {
-    const texto = textoDescricaoLivre();
+    const area = root() && root().querySelector("#remGeradorTexto");
+    const texto = area ? area.value : textoGeradorAtual();
+    livreTexto = texto;
+    livreEditado = true;
     let ok = false;
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -829,8 +853,10 @@
       }
       area.remove();
     }
-    livreMsg = ok ? "Descrição copiada." : "Não foi possível copiar. Selecione o texto e copie manualmente.";
+    livreMsg = ok ? "Texto copiado." : "Não foi possível copiar. Selecione o texto e copie manualmente.";
     render();
+    const again = root() && root().querySelector("#remGeradorTexto");
+    if (again) again.value = texto;
   }
 
   function descricaoHtml() {
