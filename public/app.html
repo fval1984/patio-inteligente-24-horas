@@ -7987,7 +7987,7 @@
     <link rel="stylesheet" href="/ampliguard-ds.css?v=20261124placa1" />
     <link rel="stylesheet" href="/datas-br.css?v=20261216datas2" />
     <link rel="stylesheet" href="/vehicle-labels.css?v=20261109qr2" />
-    <link rel="stylesheet" href="/vehicle-id-ficha.css?v=20261201ficha3" />
+    <link rel="stylesheet" href="/vehicle-id-ficha.css?v=20261221print1" />
     <link rel="stylesheet" href="/cobranca-module.css?v=20261116vis1" />
     <link rel="stylesheet" href="/remocao.css?v=20261130rem1" />
     <link rel="stylesheet" href="/caixa-operacional.css?v=20261126entradas1" />
@@ -10563,7 +10563,10 @@
               <button type="button" class="secondary patio-actions-toggle" id="vehicleIdFichaAcoesBtn" data-action="patio_acoes_menu" aria-haspopup="menu" aria-expanded="false">AÇÕES</button>
               <div class="patio-actions-menu hidden" id="vehicleIdFichaAcoesMenu" role="menu"></div>
             </div>
-            <button type="button" class="secondary" id="downloadVehicleIdFichaPdf">Baixar PDF</button>
+            <div class="vif-panel-footer-actions">
+              <button type="button" class="secondary" id="printVehicleIdFicha">Imprimir ficha</button>
+              <button type="button" class="secondary" id="downloadVehicleIdFichaPdf">Baixar PDF</button>
+            </div>
           </div>
         </div>
       </div>
@@ -27953,6 +27956,11 @@
         vehicleIdFichaCapture?.classList.remove("vif-capture--tipo2");
         const fichaDlBtn = document.getElementById("downloadVehicleIdFichaPdf");
         if (fichaDlBtn) fichaDlBtn.textContent = "Baixar PDF";
+        const fichaPrintBtn = document.getElementById("printVehicleIdFicha");
+        if (fichaPrintBtn) {
+          fichaPrintBtn.disabled = false;
+          fichaPrintBtn.textContent = "Imprimir ficha";
+        }
         delete vehicleIdFichaModal.dataset.openVehicleId;
         delete vehicleIdFichaModal.dataset.openPlate;
         delete vehicleIdFichaModal.dataset.fichaTipo;
@@ -28219,6 +28227,173 @@
         } finally {
           fichaDownloadBusy = false;
           setFichaDownloadButton(btn, false, "Baixar PDF");
+        }
+      }
+
+      let fichaPrintBusy = false;
+      let fichaPrintFrame = null;
+
+      function fichaPrintAssetWait(doc) {
+        const nodes = [...doc.querySelectorAll('link[rel="stylesheet"], img')];
+        return Promise.all(
+          nodes.map(
+            (el) =>
+              new Promise((resolve) => {
+                if (el.tagName === "IMG" && el.complete) {
+                  resolve();
+                  return;
+                }
+                if (el.tagName === "LINK" && el.sheet) {
+                  resolve();
+                  return;
+                }
+                el.addEventListener("load", () => resolve(), { once: true });
+                el.addEventListener("error", () => resolve(), { once: true });
+              })
+          )
+        ).then(() => (doc.fonts && doc.fonts.ready ? doc.fonts.ready : null));
+      }
+
+      function prepareVehicleIdFichaPrintClone() {
+        const clone = vehicleIdFichaCapture.cloneNode(true);
+        clone.removeAttribute("id");
+        clone.querySelectorAll(".vif-photo, img[alt='Fotografia do veículo']").forEach((el) => el.remove());
+        clone.querySelectorAll("button, .vif-ops-actions, a.vif-link").forEach((el) => el.remove());
+        return clone;
+      }
+
+      async function printVehicleIdFichaFn() {
+        const btn = document.getElementById("printVehicleIdFicha");
+        if (fichaPrintBusy) return;
+        if (!vehicleIdFichaCapture || vehicleIdFichaModal?.classList.contains("hidden")) {
+          alert("Abra a ficha do veículo antes de imprimir.");
+          return;
+        }
+        if (/A carregar ficha/i.test(vehicleIdFichaCapture.textContent || "")) {
+          alert("A ficha ainda está a carregar. Aguarde e tente de novo.");
+          return;
+        }
+        fichaPrintBusy = true;
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = "Preparando impressão...";
+        }
+        const restore = () => {
+          fichaPrintBusy = false;
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = "Imprimir ficha";
+          }
+        };
+        try {
+          if (fichaPrintFrame) {
+            fichaPrintFrame.remove();
+            fichaPrintFrame = null;
+          }
+          const origem = new URL(window.location.href);
+          const placa = String(vehicleIdFichaModal.dataset.openPlate || "veiculo").trim() || "veiculo";
+          const tipo = vehicleIdFichaModal.dataset.fichaTipo === "2" ? "Permanência e cobrança" : "Identificação do veículo";
+          const api = window.fichaTipo2Print;
+          const sheetWidth = api && typeof api.printWidthPx === "function" ? api.printWidthPx() : 734;
+          const pageH = api && typeof api.pageContentPx === "function" ? api.pageContentPx() : 1063;
+          const minScale = api && api.A4 && typeof api.A4.minScale === "number" ? api.A4.minScale : 0.72;
+          const clone = prepareVehicleIdFichaPrintClone();
+          const iframe = document.createElement("iframe");
+          iframe.setAttribute("title", "Impressão da ficha");
+          iframe.setAttribute("aria-hidden", "true");
+          iframe.style.cssText =
+            "position:fixed;left:-12000px;top:0;width:900px;height:1400px;border:0;opacity:0;pointer-events:none;z-index:-1;";
+          document.body.appendChild(iframe);
+          fichaPrintFrame = iframe;
+          const win = iframe.contentWindow;
+          if (!win) throw new Error("impressao");
+          win.document.open();
+          win.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8" />
+            <title>${tipo} — ${placa.replace(/[<>&]/g, "")}</title>
+            <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap" />
+            <link rel="stylesheet" href="${new URL("/vehicle-plate-ui.css?v=20261112plate12", origem).href}" />
+            <link rel="stylesheet" href="${new URL("/vehicle-id-ficha.css?v=20261221print1", origem).href}" />
+            <style>
+              @page { size: A4 portrait; margin: 8mm; }
+              html, body { margin: 0; padding: 0; background: #fff; }
+              body { font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif; color: #14221c; }
+              * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+              .folha { width: ${sheetWidth}px; margin: 0 auto; }
+              .vif-capture { border-radius: 0; padding: 8px 4px 6px; }
+              .vif-logo { width: min(168px, 52%); margin-bottom: 6px; }
+              .vif-kicker { margin-bottom: 4px; }
+              .vif-plate-visual { margin-bottom: 6px; }
+              .vif-model { margin-bottom: 8px; font-size: 15px; }
+              .vif-capture h2 { margin: 8px 0 4px; }
+              .vif-meta div { padding: 4px 0; }
+              .vif-timeline li { padding-bottom: 6px; }
+              .vif-foot { margin-top: 8px; }
+              .vif-finance { margin-top: 4px; }
+              .vif-finance--destaque { padding: 6px 10px 8px; }
+              .vif-total { font-size: 22px; }
+              .vif-status-row { margin-top: 6px; gap: 8px; }
+              .vif-pix-wrap, .vif-resumo, .vif-fold { margin-top: 6px; }
+              .vif-pix { gap: 10px; padding: 6px 8px; }
+              .vif-pix-qr, #vehicleIdFichaModal .vif-pix-qr { width: 132px !important; height: 132px !important; max-height: none !important; }
+              .vif-pix-amount { font-size: 20px; margin-bottom: 4px; }
+              .vif-resumo { padding: 6px 8px 8px; }
+              .vif-fold > summary, .vif-fold-body, .vif-form { padding-left: 8px; padding-right: 8px; }
+              .vif-fold > summary { padding-top: 6px; padding-bottom: 6px; }
+              .vif-photo, button, .vif-ops-actions, a.vif-link { display: none !important; }
+              .vif-pix-wrap, .vif-pix, .vif-pix-qr { break-inside: avoid; page-break-inside: avoid; }
+              @media print {
+                html, body { height: auto; overflow: visible; }
+                .folha { break-after: avoid; page-break-after: avoid; }
+                .vif-ops { display: block !important; }
+              }
+            </style>
+          </head><body><div class="folha"></div></body></html>`);
+          win.document.close();
+          const folha = win.document.querySelector(".folha");
+          folha.appendChild(win.document.importNode(clone, true));
+          await fichaPrintAssetWait(win.document);
+          await new Promise((resolve) => win.requestAnimationFrame(() => win.requestAnimationFrame(resolve)));
+          const contentH = Math.max(folha.scrollHeight, folha.offsetHeight);
+          const fit = contentH > 0 ? pageH / contentH : 1;
+          if (contentH > pageH && fit < minScale) {
+            iframe.remove();
+            fichaPrintFrame = null;
+            alert("O histórico desta ficha não cabe em uma página A4 sem perder a leitura. A impressão não foi aberta, para não cortar informações.");
+            restore();
+            return;
+          }
+          if (contentH > pageH) folha.style.zoom = String(fit);
+          await new Promise((resolve) => win.requestAnimationFrame(() => resolve()));
+          const zoomNow = Number(folha.style.zoom || 1) || 1;
+          const printedH = folha.getBoundingClientRect().height || folha.scrollHeight * zoomNow;
+          if (printedH > pageH + 4) {
+            iframe.remove();
+            fichaPrintFrame = null;
+            alert("O histórico desta ficha não cabe em uma página A4 sem perder a leitura. A impressão não foi aberta, para não cortar informações.");
+            restore();
+            return;
+          }
+          const limpar = () => {
+            try {
+              iframe.remove();
+            } catch (e) {
+              /* ignore */
+            }
+            if (fichaPrintFrame === iframe) fichaPrintFrame = null;
+          };
+          win.addEventListener("afterprint", limpar, { once: true });
+          setTimeout(limpar, 120000);
+          win.focus();
+          win.print();
+          restore();
+        } catch (e) {
+          console.error(e);
+          if (fichaPrintFrame) {
+            fichaPrintFrame.remove();
+            fichaPrintFrame = null;
+          }
+          alert("Não foi possível abrir a impressão da ficha. Tente de novo.");
+          restore();
         }
       }
 
@@ -29276,6 +29451,9 @@
       });
       document.getElementById("closeVehicleIdFichaModal")?.addEventListener("click", () => {
         closeVehicleIdFichaModalFn();
+      });
+      document.getElementById("printVehicleIdFicha")?.addEventListener("click", () => {
+        void printVehicleIdFichaFn();
       });
       document.getElementById("downloadVehicleIdFichaPdf")?.addEventListener("click", () => {
         void downloadVehicleIdFichaPdfFn();

@@ -249,6 +249,15 @@
   z-index: 8;
 }
 
+.vif-panel-footer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+}
+
 #vehicleIdFichaAcoesWrap {
   position: relative;
   flex: 0 0 auto;
