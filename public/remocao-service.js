@@ -129,6 +129,36 @@
     return cadastro;
   }
 
+  const PAGAMENTO_NOTA_FIXO =
+    "Dados para pagamento: Rostan Alexsandro de Albuquerque. CNPJ: 17.402.374/0001-36. Banco do Brasil (001). Agência: 5740-1. Conta Corrente: 44.928-8. PIX (CPF): 031.996.354-31.";
+
+  function mascaraDataLivre(v) {
+    const d = String(v == null ? "" : v).replace(/\D/g, "").slice(0, 8);
+    if (d.length <= 2) return d;
+    if (d.length <= 4) return d.slice(0, 2) + "/" + d.slice(2);
+    return d.slice(0, 2) + "/" + d.slice(2, 4) + "/" + d.slice(4);
+  }
+
+  function valorDescricaoLivre(v) {
+    const s = String(v == null ? "" : v).trim();
+    if (!s || !/\d/.test(s)) return "";
+    return formatValorDescricao(s);
+  }
+
+  function descricaoNotaFiscal(campos) {
+    const c = campos || {};
+    return (
+      "Serviço de transporte de veículo automotor por reboque (guincho). " +
+      "Veículo: " + textoLimpo(c.veiculo) + ". " +
+      "Placa: " + textoLimpo(c.placa).toUpperCase() + ". " +
+      "Data: " + mascaraDataLivre(c.data) + ". " +
+      "Origem: " + textoLimpo(c.origem) + ". " +
+      "Destino: " + textoLimpo(c.destino) + ". " +
+      "Valor total: R$ " + valorDescricaoLivre(c.valor) + ". " +
+      PAGAMENTO_NOTA_FIXO
+    );
+  }
+
   function descricaoServico(servico, cadastro) {
     const row = servico || {};
     const proprio = cadastroDoPrestador(cadastro, row.prestador_user_id);
@@ -630,6 +660,8 @@
     validatePagamento: validatePagamento,
     cadastroDoPrestador: cadastroDoPrestador,
     descricaoServico: descricaoServico,
+    descricaoNotaFiscal: descricaoNotaFiscal,
+    mascaraDataLivre: mascaraDataLivre,
     formatCnpj: formatCnpj,
     cnpjValido: cnpjValido,
     cnpjEmpresa: cnpjEmpresa,

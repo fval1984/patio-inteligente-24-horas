@@ -52,6 +52,14 @@
   padding: 6px 8px;
   font-size: 12px;
 }
+#viewRemocao .rem-desc-livre-texto {
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  line-height: 1.5;
+}
 #viewRemocao .rem-descricao-texto {
   width: 100%;
   min-height: 320px;
