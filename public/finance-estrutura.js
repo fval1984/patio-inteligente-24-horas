@@ -1,0 +1,1397 @@
+/**
+ * Estrutura do módulo Financeiro.
+ * Lê os lançamentos reais e grava pelas funções transacionais.
+ */
+(function () {
+  "use strict";
+
+  const core = window.financeEstruturaCore;
+  if (!core) return;
+
+  const ui = {
+    vista: "visao",
+    periodo: "mes",
+    custom: { de: "", ate: "" },
+    busca: "",
+    situacao: "todos",
+    contaId: "",
+    cliente: "",
+    selecionados: new Set(),
+    relatorio: "fluxo_realizado",
+    extra: { contas: [], centros: [], categorias: [], historico: [], conciliacao: [] },
+    pronto: false,
+  };
+
+  function esc(value) {
+    return String(value ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function state() {
+    return window.__ampliState || {};
+  }
+
+  function uid() {
+    const st = state();
+    return st.patioOwnerUserId || (st.user && st.user.id) || null;
+  }
+
+  function sb() {
+    return window.supabaseClient || null;
+  }
+
+  function faixa() {
+    return core.periodo(ui.periodo, ui.custom);
+  }
+
+  function veiculos() {
+    return state().vehicles || [];
+  }
+
+  function veiculoDe(id) {
+    return veiculos().find((v) => String(v.id) === String(id)) || null;
+  }
+
+  function receivables() {
+    return state().receivables || [];
+  }
+
+  function payables() {
+    return state().payables || [];
+  }
+
+  function cash() {
+    return state().cash || state().cashMovements || [];
+  }
+
+  function sit() {
+    return window.cadernetaSituacao;
+  }
+
+  function clienteDe(r) {
+    const metaNome = core.textoLimpo(r.cobranca_destinatario_nome || "");
+    const resp = core.textoLimpo(r.responsavel_pagamento || "");
+    return metaNome || resp || "Sem responsável";
+  }
+
+  function descricaoReceber(r) {
+    if (r.descricao_servico) return r.descricao_servico;
+    const v = veiculoDe(r.vehicle_id);
+    if (v && v.placa) return "Diárias e serviços — " + v.placa;
+    return core.textoLimpo(r.responsavel_pagamento) || "Receita";
+  }
+
+  function lancamentoReceber(r) {
+    return core.ymd(r.data_lancamento) || (sit() ? sit().origem(r) : core.ymd(r.created_at));
+  }
+
+  function vencimentoReceber(r) {
+    return sit() ? sit().vencimento(r) : core.ymd(r.previsao_pagamento);
+  }
+
+  function pill(texto) {
+    const t = String(texto || "");
+    const cls = /Recebido|Pago/.test(t) ? "is-ok" : /Vencido|Cancelado/.test(t) ? "is-bad" : "is-wait";
+    return `<span class="fin-est-pill ${cls}">${esc(t)}</span>`;
+  }
+
+  function contasAtivas() {
+    return (ui.extra.contas || []).filter((c) => c.ativa !== false);
+  }
+
+  function opcoesConta(selected) {
+    return contasAtivas()
+      .map((c) => `<option value="${esc(c.id)}" ${String(c.id) === String(selected || "") ? "selected" : ""}>${esc(c.nome)}</option>`)
+      .join("");
+  }
+
+  async function carregarExtra() {
+    const client = sb();
+    const userId = uid();
+    if (!client || !userId) return;
+    const [contas, centros, categorias, historico, conciliacao] = await Promise.all([
+      client.from("finance_contas").select("*").eq("user_id", userId).order("nome"),
+      client.from("finance_centros").select("*").eq("user_id", userId).order("nome"),
+      client.from("finance_categorias").select("*").eq("user_id", userId).order("nome"),
+      client.from("finance_historico").select("*").eq("user_id", userId).order("created_at", { ascending: false }).limit(200),
+      client.from("finance_conciliacao").select("*").eq("user_id", userId).order("data_movimento", { ascending: false }).limit(400),
+    ]);
+    ui.extra.contas = contas.data || [];
+    ui.extra.centros = centros.data || [];
+    ui.extra.categorias = categorias.data || [];
+    ui.extra.historico = historico.data || [];
+    ui.extra.conciliacao = conciliacao.data || [];
+    if (!ui.contaId && contasAtivas()[0]) ui.contaId = contasAtivas()[0].id;
+    ui.pronto = true;
+  }
+
+  async function historico(entidade, entidadeId, acao, detalhe) {
+    const client = sb();
+    const userId = uid();
+    if (!client || !userId) return;
+    await client.from("finance_historico").insert({
+      user_id: userId,
+      entidade,
+      entidade_id: entidadeId || null,
+      acao,
+      detalhe: detalhe || {},
+    });
+  }
+
+  async function recarregar() {
+    if (typeof window.refreshFinanceData === "function") {
+      await window.refreshFinanceData({ preserveView: true });
+    }
+    await carregarExtra();
+    render();
+  }
+
+  function root() {
+    return document.getElementById("finEstruturaRoot");
+  }
+
+  function ensureRoot() {
+    const view = document.getElementById("viewFinanceiro");
+    if (!view) return null;
+    let el = root();
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "finEstruturaRoot";
+      view.appendChild(el);
+    }
+    if (!document.getElementById("finEstDialog")) {
+      const dlg = document.createElement("div");
+      dlg.id = "finEstDialog";
+      dlg.className = "fin-est-dialog";
+      dlg.hidden = true;
+      document.body.appendChild(dlg);
+    }
+    return el;
+  }
+
+  function ativar(vista) {
+    const view = document.getElementById("viewFinanceiro");
+    if (!view) return;
+    ui.vista = vista || ui.vista || "visao";
+    if (!view.classList.contains("fin-estrutura-on")) view.classList.add("fin-estrutura-on");
+    if (view.classList.contains("caixa-op-on")) view.classList.remove("caixa-op-on");
+    const titulo = document.getElementById("agPageTitle");
+    const rotulo = Object.fromEntries(core.ABAS)[ui.vista];
+    if (titulo && rotulo) titulo.textContent = rotulo;
+    ensureRoot();
+    render();
+    carregarExtra().then(render).catch((err) => console.error("financeiro", err));
+  }
+
+  function filtrosPeriodo() {
+    const itens = [
+      ["hoje", "Hoje"],
+      ["ontem", "Ontem"],
+      ["semana", "Esta semana"],
+      ["mes", "Este mês"],
+      ["mes_anterior", "Mês anterior"],
+      ["ano", "Este ano"],
+      ["personalizado", "Período personalizado"],
+    ];
+    return `<div class="fin-est-filters">${itens
+      .map(([id, label]) => `<button type="button" data-est-periodo="${id}" class="${ui.periodo === id ? "is-active" : ""}">${label}</button>`)
+      .join("")}${
+      ui.periodo === "personalizado"
+        ? `<input type="date" data-est-de value="${esc(ui.custom.de)}"><input type="date" data-est-ate value="${esc(ui.custom.ate)}">`
+        : ""
+    }</div>`;
+  }
+
+  function indicadores() {
+    const api = sit();
+    const p = faixa();
+    const recs = receivables().filter((r) => !r.cancelado);
+    const pags = payables().filter((x) => !x.cancelado);
+    const faturamento = recs
+      .filter((r) => core.dentro(lancamentoReceber(r), p))
+      .reduce((s, r) => core.round(s + (api ? api.valorFaturado(r) : Number(r.valor || 0))), 0);
+    const recebido = cash()
+      .filter((m) => core.movimentoRealizado(m) && core.ehEntrada(m) && !core.ehTransferencia(m) && !m.estorno_de && core.dentro(m.data_movimento, p))
+      .reduce((s, m) => core.round(s + Number(m.valor || 0)), 0);
+    const aberto = recs.filter((r) => (api ? api.saldo(r) : 0) > 0.009);
+    const aReceber = aberto.reduce((s, r) => core.round(s + api.saldo(r)), 0);
+    const hoje = core.hojeLocal();
+    const atraso = aberto.filter((r) => vencimentoReceber(r) && vencimentoReceber(r) < hoje).reduce((s, r) => core.round(s + api.saldo(r)), 0);
+    const aVencer = core.round(aReceber - atraso);
+    const despesasPagas = cash()
+      .filter((m) => core.movimentoRealizado(m) && !core.ehEntrada(m) && !core.ehTransferencia(m) && !m.estorno_de && core.dentro(m.data_movimento, p))
+      .reduce((s, m) => core.round(s + Number(m.valor || 0)), 0);
+    const despesasPagar = pags.reduce((s, x) => core.round(s + core.saldoPagar(x)), 0);
+    const saldo = cash().reduce((s, m) => {
+      if (!core.movimentoRealizado(m)) return s;
+      return core.round(s + (core.ehEntrada(m) ? Number(m.valor || 0) : -Number(m.valor || 0)));
+    }, 0);
+    const patio = core.diariasAcumuladas(veiculos());
+    return { faturamento, recebido, aReceber, atraso, aVencer, despesasPagas, despesasPagar, saldo, resultado: core.round(recebido - despesasPagas), patio };
+  }
+
+  function barras(titulo, itens, classe) {
+    const max = Math.max(1, ...itens.map((i) => i.valor));
+    return `<div class="fin-est-card"><h3>${esc(titulo)}</h3>${itens
+      .map(
+        (i) => `<div class="fin-est-bar ${classe || ""}"><span>${esc(i.nome)}</span><i style="width:${Math.max(4, (i.valor / max) * 100)}%"></i><strong>${esc(core.money(i.valor))}</strong></div>`
+      )
+      .join("") || "<p>Sem dados neste período.</p>"}</div>`;
+  }
+
+  function renderVisao() {
+    const k = indicadores();
+    const p = faixa();
+    const meses = {};
+    receivables().forEach((r) => {
+      if (r.cancelado) return;
+      const dia = lancamentoReceber(r);
+      if (!dia) return;
+      const chave = dia.slice(0, 7);
+      meses[chave] = core.round((meses[chave] || 0) + (sit() ? sit().valorFaturado(r) : Number(r.valor || 0)));
+    });
+    const evolucao = Object.keys(meses)
+      .sort()
+      .slice(-6)
+      .map((nome) => ({ nome, valor: meses[nome] }));
+    const cats = {};
+    payables().forEach((item) => {
+      if (item.cancelado) return;
+      const dia = core.ymd(item.data_lancamento) || core.ymd(item.created_at) || core.ymd(item.data_vencimento);
+      if (!core.dentro(dia, p) && !core.dentro(item.data_vencimento, p)) return;
+      const nome = item.payable_category || "Sem categoria";
+      cats[nome] = core.round((cats[nome] || 0) + Number(item.valor || 0));
+    });
+    const despesasCat = Object.keys(cats).map((nome) => ({ nome, valor: cats[nome] }));
+    const cards = [
+      ["faturamento", "Faturamento do período", k.faturamento, ""],
+      ["recebido", "Total recebido", k.recebido, "is-in"],
+      ["a_receber", "Total a receber", k.aReceber, "is-wait"],
+      ["atraso", "A receber em atraso", k.atraso, "is-late"],
+      ["a_vencer", "A receber a vencer", k.aVencer, "is-wait"],
+      ["desp_pagas", "Despesas pagas", k.despesasPagas, "is-out"],
+      ["desp_pagar", "Despesas a pagar", k.despesasPagar, "is-wait"],
+      ["saldo", "Saldo em caixa e bancos", k.saldo, ""],
+      ["resultado", "Resultado do período", k.resultado, k.resultado < 0 ? "is-out" : "is-in"],
+    ];
+    return `${filtrosPeriodo()}
+      <div class="fin-est-note">Receita operacional acumulada ainda não faturada, dos veículos no pátio: <strong>${esc(core.money(k.patio.total))}</strong> em ${k.patio.qtd} veículo(s). Esse valor não gera cobrança nova.</div>
+      <div class="fin-est-kpis">${cards
+        .map(([id, label, valor, cls]) => `<button type="button" class="fin-est-kpi ${cls}" data-est-kpi="${id}"><span>${esc(label)}</span><strong>${esc(core.money(valor))}</strong></button>`)
+        .join("")}</div>
+      <div class="fin-est-charts">
+        ${barras("Receitas e despesas realizadas", [
+          { nome: "Recebido", valor: k.recebido },
+          { nome: "Despesas pagas", valor: k.despesasPagas },
+        ])}
+        ${barras("Evolução mensal do faturamento", evolucao)}
+      </div>
+      ${barras("Despesas por categoria", despesasCat, "is-out")}`;
+  }
+
+  function listaReceber() {
+    const api = sit();
+    const q = ui.busca.trim().toLowerCase();
+    return receivables()
+      .filter((r) => {
+        const situacao = core.situacaoReceber(r, api);
+        if (ui.situacao !== "todos" && situacao !== ui.situacao) return false;
+        if (!q) return true;
+        const v = veiculoDe(r.vehicle_id);
+        const blob = `${clienteDe(r)} ${v && v.placa ? v.placa : ""} ${descricaoReceber(r)}`.toLowerCase();
+        return blob.includes(q);
+      })
+      .sort((a, b) => String(vencimentoReceber(a)).localeCompare(String(vencimentoReceber(b))));
+  }
+
+  function renderReceber() {
+    const api = sit();
+    const rows = listaReceber();
+    return `<div class="fin-est-toolbar">
+        <input type="search" data-est-busca placeholder="Cliente, placa ou descrição" value="${esc(ui.busca)}">
+        <select data-est-situacao>
+          ${["todos", "A vencer", "Vencido", "Parcialmente pago", "Recebido", "Cancelado"]
+            .map((s) => `<option value="${esc(s)}" ${ui.situacao === s ? "selected" : ""}>${s === "todos" ? "Todas as situações" : s}</option>`)
+            .join("")}
+        </select>
+        <button type="button" data-est-acao="nova-receita">Lançar receita</button>
+      </div>
+      <div class="fin-est-table-wrap"><table class="fin-est-table"><thead><tr>
+        <th>Cliente</th><th>Placa</th><th>Descrição</th><th>Lançamento</th><th>Vencimento</th><th>Original</th><th>Recebido</th><th>Saldo</th><th>Situação</th><th>Ações</th>
+      </tr></thead><tbody>
+      ${
+        rows
+          .map((r) => {
+            const v = veiculoDe(r.vehicle_id);
+            const original = api ? api.valorFaturado(r) : Number(r.valor || 0);
+            const recebido = api ? api.valorRecebido(r) : 0;
+            const saldo = api ? api.saldo(r) : 0;
+            const situacao = core.situacaoReceber(r, api);
+            return `<tr>
+              <td>${esc(clienteDe(r))}</td>
+              <td>${esc((v && v.placa) || "—")}</td>
+              <td>${esc(descricaoReceber(r))}</td>
+              <td>${esc(core.dataBr(lancamentoReceber(r)))}</td>
+              <td>${esc(core.dataBr(vencimentoReceber(r)))}</td>
+              <td>${esc(core.money(original))}</td>
+              <td>${esc(core.money(recebido))}</td>
+              <td>${esc(core.money(saldo))}</td>
+              <td>${pill(situacao)}</td>
+              <td class="fin-est-actions">
+                ${saldo > 0.009 && !r.cancelado ? `<button type="button" data-est-receber="${esc(r.id)}" data-parcial="0">Receber</button>
+                <button type="button" data-est-receber="${esc(r.id)}" data-parcial="1">Parcial</button>` : ""}
+                <button type="button" data-est-editar="${esc(r.id)}">Editar</button>
+                <button type="button" data-est-vencer="${esc(r.id)}">Vencimento</button>
+                <button type="button" data-est-emitir="${esc(r.id)}">Emitir</button>
+                ${r.vehicle_id ? `<button type="button" data-est-veiculo="${esc(r.vehicle_id)}">Veículo</button>` : ""}
+                <button type="button" data-est-hist="receivable" data-est-id="${esc(r.id)}">Histórico</button>
+                ${!r.cancelado && situacao !== "Recebido" ? `<button type="button" data-est-cancelar="${esc(r.id)}">Cancelar</button>` : ""}
+              </td>
+            </tr>`;
+          })
+          .join("") || `<tr><td colspan="10">Nenhuma cobrança encontrada.</td></tr>`
+      }
+      </tbody></table></div>`;
+  }
+
+  function renderPagar() {
+    const q = ui.busca.trim().toLowerCase();
+    const rows = payables().filter((p) => {
+      if (!q) return true;
+      return `${p.fornecedor || ""} ${core.textoLimpo(p.descricao)} ${p.payable_category || ""}`.toLowerCase().includes(q);
+    });
+    return `<div class="fin-est-toolbar">
+        <input type="search" data-est-busca placeholder="Fornecedor, descrição ou categoria" value="${esc(ui.busca)}">
+        <button type="button" data-est-acao="nova-despesa">Nova despesa</button>
+        <button type="button" data-est-acao="gerar-recorrente">Gerar recorrentes do mês</button>
+      </div>
+      <div class="fin-est-table-wrap"><table class="fin-est-table"><thead><tr>
+        <th>Fornecedor</th><th>Descrição</th><th>Categoria</th><th>Centro</th><th>Lançamento</th><th>Vencimento</th><th>Valor</th><th>Pago</th><th>Saldo</th><th>Situação</th><th>Ações</th>
+      </tr></thead><tbody>
+      ${
+        rows
+          .map((p) => {
+            const saldo = core.saldoPagar(p);
+            const situacao = core.situacaoPagar(p);
+            return `<tr>
+              <td>${esc(p.fornecedor || "—")}</td>
+              <td>${esc(core.textoLimpo(p.descricao) || "—")}</td>
+              <td>${esc(p.payable_category || "—")}</td>
+              <td>${esc(p.centro_custo || "—")}</td>
+              <td>${esc(core.dataBr(p.data_lancamento || p.created_at))}</td>
+              <td>${esc(core.dataBr(p.data_vencimento))}</td>
+              <td>${esc(core.money(p.valor))}</td>
+              <td>${esc(core.money(core.valorPago(p)))}</td>
+              <td>${esc(core.money(saldo))}</td>
+              <td>${pill(situacao)}</td>
+              <td>
+                ${saldo > 0.009 && !p.cancelado ? `<button type="button" data-est-pagar="${esc(p.id)}">Pagar</button>` : ""}
+                <button type="button" data-est-hist="payable" data-est-id="${esc(p.id)}">Histórico</button>
+              </td>
+            </tr>`;
+          })
+          .join("") || `<tr><td colspan="11">Nenhuma despesa encontrada.</td></tr>`
+      }
+      </tbody></table></div>`;
+  }
+
+  function renderCaixa() {
+    const p = faixa();
+    const conta = ui.contaId || (contasAtivas()[0] && contasAtivas()[0].id) || "__sem__";
+    const resumo = core.resumoCaixa(cash(), conta, p);
+    const semConta = core.resumoCaixa(cash(), "__sem__", p);
+    const linhas = cash()
+      .filter((m) => {
+        if (conta === "__sem__") return !m.conta_financeira_id;
+        return String(m.conta_financeira_id || "") === String(conta);
+      })
+      .filter((m) => !p || core.dentro(m.data_movimento, p) || !core.ymd(m.data_movimento))
+      .sort((a, b) => String(b.data_movimento).localeCompare(String(a.data_movimento)));
+    return `${filtrosPeriodo()}
+      <div class="fin-est-toolbar">
+        <select data-est-conta>
+          ${contasAtivas().map((c) => `<option value="${esc(c.id)}" ${String(conta) === String(c.id) ? "selected" : ""}>${esc(c.nome)}</option>`).join("")}
+          <option value="__sem__" ${conta === "__sem__" ? "selected" : ""}>Movimentações anteriores sem conta</option>
+        </select>
+        <button type="button" data-est-acao="transferir">Transferir entre contas</button>
+      </div>
+      <div class="fin-est-note">Movimentações anteriores permanecem no saldo geral. Elas só entram nesta conta depois de serem classificadas. Valores ainda não recebidos e despesas ainda não pagas não aparecem aqui.</div>
+      <div class="fin-est-kpis">
+        <div class="fin-est-kpi"><span>Saldo anterior</span><strong>${esc(core.money(resumo.anterior))}</strong></div>
+        <div class="fin-est-kpi is-in"><span>Entradas</span><strong>${esc(core.money(resumo.entradas))}</strong></div>
+        <div class="fin-est-kpi is-out"><span>Saídas</span><strong>${esc(core.money(resumo.saidas))}</strong></div>
+        <div class="fin-est-kpi"><span>Saldo atual</span><strong>${esc(core.money(resumo.atual))}</strong></div>
+      </div>
+      ${conta !== "__sem__" ? `<p class="fin-est-note">Saldo das movimentações ainda sem conta, no mesmo período: ${esc(core.money(semConta.atual))}.</p>` : ""}
+      <div class="fin-est-table-wrap"><table class="fin-est-table"><thead><tr>
+        <th>Data</th><th>Descrição</th><th>Tipo</th><th>Valor</th><th>Origem</th><th>Situação</th><th></th>
+      </tr></thead><tbody>
+      ${
+        linhas
+          .map((m) => {
+            const entrada = core.ehEntrada(m);
+            const origem = m.transferencia_id ? "Transferência" : m.estorno_de ? "Estorno" : m.conta_id ? "Lançamento vinculado" : "Sem vínculo";
+            return `<tr>
+              <td>${esc(core.dataBr(m.data_movimento))}</td>
+              <td>${esc(core.textoLimpo(m.descricao) || "—")}</td>
+              <td>${entrada ? "Entrada" : "Saída"}</td>
+              <td>${esc(core.money(m.valor))}</td>
+              <td>${esc(origem)}</td>
+              <td>${m.estornado ? "Estornado" : core.movimentoRealizado(m) ? "Realizado" : "Fora do saldo"}</td>
+              <td>${core.movimentoRealizado(m) && !m.estornado && !m.estorno_de ? `<button type="button" data-est-estorno="${esc(m.id)}">Estornar</button>` : ""}</td>
+            </tr>`;
+          })
+          .join("") || `<tr><td colspan="7">Nenhuma movimentação realizada nesta conta.</td></tr>`
+      }
+      </tbody></table></div>`;
+  }
+
+  function clientesCaderneta() {
+    const nomes = new Set();
+    receivables().forEach((r) => nomes.add(clienteDe(r)));
+    (state().partners || []).forEach((p) => {
+      if (p.nome) nomes.add(p.nome);
+    });
+    return Array.from(nomes).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }
+
+  function cobrancasCliente(nome) {
+    return receivables().filter((r) => clienteDe(r) === nome);
+  }
+
+  function renderCaderneta() {
+    const nomes = clientesCaderneta();
+    if (!ui.cliente && nomes[0]) ui.cliente = nomes[0];
+    const lista = cobrancasCliente(ui.cliente);
+    const api = sit();
+    const faturado = lista.filter((r) => !r.cancelado).reduce((s, r) => core.round(s + (api ? api.valorFaturado(r) : 0)), 0);
+    const recebido = lista.reduce((s, r) => core.round(s + (api ? api.valorRecebido(r) : 0)), 0);
+    const aberto = lista.reduce((s, r) => core.round(s + (api ? api.saldo(r) : 0)), 0);
+    const hoje = core.hojeLocal();
+    const vencido = lista
+      .filter((r) => api && api.saldo(r) > 0.009 && vencimentoReceber(r) && vencimentoReceber(r) < hoje)
+      .reduce((s, r) => core.round(s + api.saldo(r)), 0);
+    const placas = new Set();
+    lista.forEach((r) => {
+      const v = veiculoDe(r.vehicle_id);
+      if (v && v.placa) placas.add(v.placa);
+    });
+    const pagamentos = cash().filter((m) => core.ehEntrada(m) && lista.some((r) => String(r.id) === String(m.conta_id) || String(m.descricao || "").includes(String(r.id))));
+    return `<div class="fin-est-toolbar">
+        <select data-est-cliente>${nomes.map((n) => `<option ${n === ui.cliente ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+        <button type="button" data-est-acao="caderneta-pagar">Receber selecionadas</button>
+        <button type="button" data-est-acao="caderneta-print">Imprimir extrato</button>
+        <button type="button" data-est-acao="caderneta-export">Exportar extrato</button>
+      </div>
+      <div class="fin-est-kpis">
+        <div class="fin-est-kpi"><span>Total faturado</span><strong>${esc(core.money(faturado))}</strong></div>
+        <div class="fin-est-kpi is-in"><span>Total recebido</span><strong>${esc(core.money(recebido))}</strong></div>
+        <div class="fin-est-kpi is-wait"><span>Total em aberto</span><strong>${esc(core.money(aberto))}</strong></div>
+        <div class="fin-est-kpi is-late"><span>Total vencido</span><strong>${esc(core.money(vencido))}</strong></div>
+        <div class="fin-est-kpi"><span>Saldo devedor</span><strong>${esc(core.money(aberto))}</strong></div>
+      </div>
+      <p class="fin-est-note">Veículos vinculados: ${esc(Array.from(placas).join(", ") || "nenhum")}.</p>
+      <div class="fin-est-table-wrap"><table class="fin-est-table"><thead><tr>
+        <th></th><th>Placa</th><th>Descrição</th><th>Vencimento</th><th>Saldo</th><th>Situação</th>
+      </tr></thead><tbody>
+      ${lista
+        .map((r) => {
+          const v = veiculoDe(r.vehicle_id);
+          const saldo = api ? api.saldo(r) : 0;
+          return `<tr>
+            <td>${saldo > 0.009 ? `<input type="checkbox" data-est-sel="${esc(r.id)}" ${ui.selecionados.has(String(r.id)) ? "checked" : ""}>` : ""}</td>
+            <td>${esc((v && v.placa) || "—")}</td>
+            <td>${esc(descricaoReceber(r))}</td>
+            <td>${esc(core.dataBr(vencimentoReceber(r)))}</td>
+            <td>${esc(core.money(saldo))}</td>
+            <td>${pill(core.situacaoReceber(r, api))}</td>
+          </tr>`;
+        })
+        .join("") || `<tr><td colspan="6">Nenhuma cobrança para este cliente.</td></tr>`}
+      </tbody></table></div>
+      <h3>Pagamentos</h3>
+      <div class="fin-est-table-wrap"><table class="fin-est-table"><thead><tr><th>Data</th><th>Descrição</th><th>Valor</th></tr></thead><tbody>
+      ${pagamentos.map((m) => `<tr><td>${esc(core.dataBr(m.data_movimento))}</td><td>${esc(core.textoLimpo(m.descricao))}</td><td>${esc(core.money(m.valor))}</td></tr>`).join("") || `<tr><td colspan="3">Nenhum pagamento registrado.</td></tr>`}
+      </tbody></table></div>`;
+  }
+
+  function renderConciliacao() {
+    const pendentes = (ui.extra.conciliacao || []).filter((l) => l.situacao === "PENDENTE");
+    return `<div class="fin-est-note">A integração bancária por API ainda não está disponível. Importe o extrato em OFX ou CSV. A conciliação não cria um segundo lançamento quando o movimento já existe no caixa.</div>
+      <div class="fin-est-toolbar">
+        <select data-est-conta>${opcoesConta(ui.contaId)}</select>
+        <input type="file" data-est-extrato accept=".ofx,.csv,text/csv">
+      </div>
+      <div class="fin-est-table-wrap"><table class="fin-est-table"><thead><tr>
+        <th>Data</th><th>Descrição</th><th>Tipo</th><th>Valor</th><th>Sugestão</th><th>Ações</th>
+      </tr></thead><tbody>
+      ${
+        pendentes
+          .map((l) => {
+            const sug = core.sugerir(l, cash());
+            return `<tr>
+              <td>${esc(core.dataBr(l.data_movimento))}</td>
+              <td>${esc(l.descricao || "—")}</td>
+              <td>${l.tipo === "ENTRADA" ? "Entrada" : "Saída"}</td>
+              <td>${esc(core.money(l.valor))}</td>
+              <td>${sug ? esc(core.textoLimpo(sug.movimento.descricao)) : "Sem correspondência"}</td>
+              <td>
+                ${sug ? `<button type="button" data-est-conciliar="${esc(l.id)}" data-mov="${esc(sug.movimento.id)}">Conciliar sugestão</button>` : ""}
+                <button type="button" data-est-conciliar-manual="${esc(l.id)}">Conciliar</button>
+              </td>
+            </tr>`;
+          })
+          .join("") || `<tr><td colspan="6">Nenhum movimento pendente de conciliação.</td></tr>`
+      }
+      </tbody></table></div>`;
+  }
+
+  function linhasRelatorio() {
+    const api = sit();
+    const p = faixa();
+    const id = ui.relatorio;
+    if (id === "fluxo_realizado") {
+      return {
+        titulo: "Fluxo de caixa realizado",
+        regime: "Regime de caixa: só entra o que já foi recebido ou pago.",
+        headers: ["Data", "Descrição", "Entrada", "Saída"],
+        rows: cash()
+          .filter((m) => core.movimentoRealizado(m) && core.dentro(m.data_movimento, p) && !core.ehTransferencia(m))
+          .map((m) => [core.dataBr(m.data_movimento), core.textoLimpo(m.descricao), core.ehEntrada(m) ? core.money(m.valor) : "", core.ehEntrada(m) ? "" : core.money(m.valor)]),
+      };
+    }
+    if (id === "fluxo_previsto") {
+      const receber = receivables()
+        .filter((r) => api && api.saldo(r) > 0.009 && core.dentro(vencimentoReceber(r), p))
+        .map((r) => [core.dataBr(vencimentoReceber(r)), "A receber — " + clienteDe(r), core.money(api.saldo(r)), ""]);
+      const pagar = payables()
+        .filter((x) => core.saldoPagar(x) > 0.009 && core.dentro(x.data_vencimento, p))
+        .map((x) => [core.dataBr(x.data_vencimento), "A pagar — " + core.textoLimpo(x.descricao), "", core.money(core.saldoPagar(x))]);
+      return { titulo: "Fluxo de caixa previsto", regime: "Regime de caixa previsto: títulos em aberto pelo vencimento.", headers: ["Vencimento", "Descrição", "Entrada", "Saída"], rows: receber.concat(pagar) };
+    }
+    if (id === "dre") {
+      const receitas = receivables()
+        .filter((r) => !r.cancelado && core.dentro(lancamentoReceber(r), p))
+        .reduce((s, r) => core.round(s + (api ? api.valorFaturado(r) : 0)), 0);
+      const despesas = payables()
+        .filter((x) => !x.cancelado && core.dentro(x.data_lancamento || x.created_at || x.data_vencimento, p))
+        .reduce((s, x) => core.round(s + Number(x.valor || 0)), 0);
+      return {
+        titulo: "DRE gerencial",
+        regime: "Regime de competência: faturamento e despesas pela data do lançamento, mesmo sem recebimento ou pagamento.",
+        headers: ["Conta", "Valor"],
+        rows: [
+          ["Receitas", core.money(receitas)],
+          ["Despesas", core.money(despesas)],
+          ["Resultado", core.money(core.round(receitas - despesas))],
+        ],
+      };
+    }
+    if (id === "faturamento") {
+      return {
+        titulo: "Faturamento por período",
+        regime: "Regime de competência.",
+        headers: ["Data", "Cliente", "Valor"],
+        rows: receivables()
+          .filter((r) => !r.cancelado && core.dentro(lancamentoReceber(r), p))
+          .map((r) => [core.dataBr(lancamentoReceber(r)), clienteDe(r), core.money(api ? api.valorFaturado(r) : r.valor)]),
+      };
+    }
+    if (id === "receitas_cat" || id === "despesas_cat") {
+      const mapa = {};
+      if (id === "receitas_cat") {
+        receivables().forEach((r) => {
+          if (r.cancelado || !core.dentro(lancamentoReceber(r), p)) return;
+          const nome = r.receivable_category || "Sem categoria";
+          mapa[nome] = core.round((mapa[nome] || 0) + (api ? api.valorFaturado(r) : 0));
+        });
+      } else {
+        payables().forEach((x) => {
+          if (x.cancelado) return;
+          const nome = x.payable_category || "Sem categoria";
+          mapa[nome] = core.round((mapa[nome] || 0) + Number(x.valor || 0));
+        });
+      }
+      return {
+        titulo: id === "receitas_cat" ? "Receitas por categoria" : "Despesas por categoria",
+        regime: "Regime de competência.",
+        headers: ["Categoria", "Valor"],
+        rows: Object.keys(mapa).map((nome) => [nome, core.money(mapa[nome])]),
+      };
+    }
+    if (id === "inadimplencia") {
+      const hoje = core.hojeLocal();
+      return {
+        titulo: "Inadimplência",
+        regime: "Saldo em aberto com vencimento anterior a hoje.",
+        headers: ["Cliente", "Vencimento", "Saldo"],
+        rows: receivables()
+          .filter((r) => api && api.saldo(r) > 0.009 && vencimentoReceber(r) && vencimentoReceber(r) < hoje)
+          .map((r) => [clienteDe(r), core.dataBr(vencimentoReceber(r)), core.money(api.saldo(r))]),
+      };
+    }
+    if (id === "centro") {
+      const mapa = {};
+      payables().forEach((x) => {
+        if (x.cancelado) return;
+        const nome = x.centro_custo || "Sem centro de custo";
+        mapa[nome] = core.round((mapa[nome] || 0) + Number(x.valor || 0));
+      });
+      return { titulo: "Resultado por centro de custo", regime: "Despesas lançadas por centro de custo.", headers: ["Centro de custo", "Despesas"], rows: Object.keys(mapa).map((n) => [n, core.money(mapa[n])]) };
+    }
+    const mapa = {};
+    receivables().forEach((r) => {
+      if (r.cancelado) return;
+      const nome = clienteDe(r);
+      if (!mapa[nome]) mapa[nome] = { fat: 0, rec: 0, saldo: 0 };
+      mapa[nome].fat = core.round(mapa[nome].fat + (api ? api.valorFaturado(r) : 0));
+      mapa[nome].rec = core.round(mapa[nome].rec + (api ? api.valorRecebido(r) : 0));
+      mapa[nome].saldo = core.round(mapa[nome].saldo + (api ? api.saldo(r) : 0));
+    });
+    return {
+      titulo: "Relatório por cliente ou parceiro",
+      regime: "Faturado, recebido e saldo de cada responsável.",
+      headers: ["Cliente", "Faturado", "Recebido", "Saldo"],
+      rows: Object.keys(mapa).map((n) => [n, core.money(mapa[n].fat), core.money(mapa[n].rec), core.money(mapa[n].saldo)]),
+    };
+  }
+
+  function renderRelatorios() {
+    const rel = linhasRelatorio();
+    const opcoes = [
+      ["fluxo_realizado", "Fluxo de caixa realizado"],
+      ["fluxo_previsto", "Fluxo de caixa previsto"],
+      ["dre", "DRE gerencial"],
+      ["faturamento", "Faturamento por período"],
+      ["receitas_cat", "Receitas por categoria"],
+      ["despesas_cat", "Despesas por categoria"],
+      ["inadimplencia", "Inadimplência"],
+      ["centro", "Resultado por centro de custo"],
+      ["cliente", "Cliente ou parceiro"],
+    ];
+    return `${filtrosPeriodo()}
+      <div class="fin-est-toolbar">
+        <select data-est-relatorio>${opcoes.map(([id, label]) => `<option value="${id}" ${ui.relatorio === id ? "selected" : ""}>${label}</option>`).join("")}</select>
+        <button type="button" data-est-acao="rel-print">Imprimir</button>
+        <button type="button" data-est-acao="rel-pdf">PDF</button>
+        <button type="button" data-est-acao="rel-excel">Excel</button>
+      </div>
+      <div class="fin-est-note">${esc(rel.regime)}</div>
+      <div class="fin-est-table-wrap"><table class="fin-est-table"><thead><tr>${rel.headers.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
+      <tbody>${rel.rows.map((row) => `<tr>${row.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${rel.headers.length}">Sem dados neste período.</td></tr>`}</tbody></table></div>`;
+  }
+
+  function blocoCadastro(titulo, itens, tipo) {
+    return `<div class="fin-est-card"><h3>${esc(titulo)}</h3>
+      <div class="fin-est-toolbar"><input data-est-novo="${tipo}" placeholder="Novo nome"><button type="button" data-est-add="${tipo}">Cadastrar</button></div>
+      <div class="fin-est-table-wrap"><table class="fin-est-table"><tbody>
+      ${itens
+        .map((item) => {
+          const ativo = item.ativa !== false && item.ativo !== false;
+          return `<tr><td>${esc(item.nome)}</td><td>${ativo ? "Ativo" : "Inativo"}</td><td>
+            <button type="button" data-est-renomear="${tipo}" data-est-id="${esc(item.id)}">Editar</button>
+            <button type="button" data-est-inativar="${tipo}" data-est-id="${esc(item.id)}">${ativo ? "Inativar" : "Reativar"}</button>
+          </td></tr>`;
+        })
+        .join("")}
+      </tbody></table></div></div>`;
+  }
+
+  function renderConfig() {
+    const receitas = (ui.extra.categorias || []).filter((c) => c.tipo === "RECEITA");
+    const despesas = (ui.extra.categorias || []).filter((c) => c.tipo === "DESPESA");
+    return `<div class="fin-est-charts">
+      ${blocoCadastro("Contas financeiras", ui.extra.contas || [], "conta")}
+      ${blocoCadastro("Centros de custo", ui.extra.centros || [], "centro")}
+      ${blocoCadastro("Categorias de receitas", receitas, "cat-receita")}
+      ${blocoCadastro("Categorias de despesas", despesas, "cat-despesa")}
+    </div>`;
+  }
+
+  function render() {
+    const el = ensureRoot();
+    if (!el) return;
+    const titulos = Object.fromEntries(core.ABAS);
+    const corpo =
+      ui.vista === "receber"
+        ? renderReceber()
+        : ui.vista === "pagar"
+          ? renderPagar()
+          : ui.vista === "caixa"
+            ? renderCaixa()
+            : ui.vista === "caderneta"
+              ? renderCaderneta()
+              : ui.vista === "conciliacao"
+                ? renderConciliacao()
+                : ui.vista === "relatorios"
+                  ? renderRelatorios()
+                  : ui.vista === "config"
+                    ? renderConfig()
+                    : renderVisao();
+    el.innerHTML = `<div class="fin-est-head"><div><h2>${esc(titulos[ui.vista] || "Financeiro")}</h2><p>AMPLIGUARD · valores em reais e datas no formato DD/MM/AAAA.</p></div></div>
+      <div class="fin-est-tabs">${core.ABAS.map(([id, label]) => `<button type="button" data-est-aba="${id}" class="${ui.vista === id ? "is-active" : ""}">${label}</button>`).join("")}</div>
+      ${uid() ? corpo : `<p class="fin-est-note">Entre no sistema para ver os lançamentos financeiros.</p>`}`;
+  }
+
+  function abrirDialog(html) {
+    const dlg = document.getElementById("finEstDialog");
+    dlg.hidden = false;
+    dlg.innerHTML = html;
+  }
+
+  function fecharDialog() {
+    const dlg = document.getElementById("finEstDialog");
+    if (dlg) dlg.hidden = true;
+  }
+
+  function dialogPadrao(titulo, campos, acao) {
+    abrirDialog(`<form data-est-form="${acao}"><h3>${esc(titulo)}</h3>${campos}<div class="fin-est-actions"><button type="button" data-est-fechar>Cancelar</button><button type="submit">Confirmar</button></div></form>`);
+  }
+
+  async function rpc(nome, args) {
+    const client = sb();
+    const { data, error } = await client.rpc(nome, args);
+    if (error) throw new Error(error.message || "Não foi possível concluir a operação.");
+    return data;
+  }
+
+  function chave() {
+    return "fin-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+  }
+
+  async function onSubmit(form) {
+    const acao = form.getAttribute("data-est-form");
+    const userId = uid();
+    const client = sb();
+    if (!userId || !client) return;
+    try {
+      if (acao === "receber") {
+        await rpc("finance_registrar_recebimento", {
+          p_user_id: userId,
+          p_receivable_id: form.receivable.value,
+          p_valor: Number(form.valor.value),
+          p_data: form.data.value,
+          p_conta_financeira_id: form.conta.value || null,
+          p_chave: form.chave.value,
+          p_descricao: form.descricao.value || "Recebimento",
+        });
+      } else if (acao === "pagar") {
+        await rpc("finance_registrar_pagamento", {
+          p_user_id: userId,
+          p_payable_id: form.payable.value,
+          p_valor: Number(form.valor.value),
+          p_data: form.data.value,
+          p_conta_financeira_id: form.conta.value || null,
+          p_chave: form.chave.value,
+          p_descricao: form.descricao.value || "Pagamento",
+        });
+      } else if (acao === "transferir") {
+        await rpc("finance_transferir", {
+          p_user_id: userId,
+          p_origem: form.origem.value,
+          p_destino: form.destino.value,
+          p_valor: Number(form.valor.value),
+          p_data: form.data.value,
+          p_descricao: form.descricao.value || "Transferência entre contas",
+        });
+      } else if (acao === "nova-receita") {
+        const { error } = await client.from("receivables").insert({
+          user_id: userId,
+          vehicle_id: null,
+          responsavel_pagamento: form.cliente.value,
+          descricao_servico: form.descricao.value,
+          receivable_category: form.categoria.value,
+          valor: Number(form.valor.value),
+          valor_recebido: 0,
+          status: "EM_ABERTO",
+          data_lancamento: form.lancamento.value,
+          previsao_pagamento: form.vencimento.value,
+          financeiro_aprovado_contas_receber: true,
+          cancelado: false,
+        });
+        if (error) throw error;
+        await historico("receivable", null, "receita_manual", { cliente: form.cliente.value, valor: Number(form.valor.value) });
+      } else if (acao === "nova-despesa") {
+        const tipo = form.tipo.value;
+        const parcelas = tipo === "PARCELADA" ? Math.max(1, Number(form.parcelas.value || 1)) : 1;
+        const grupo = tipo === "PARCELADA" ? crypto.randomUUID() : null;
+        const total = Number(form.valor.value);
+        const base = Math.floor((total / parcelas) * 100) / 100;
+        for (let i = 0; i < parcelas; i += 1) {
+          const valor = i === parcelas - 1 ? core.round(total - base * (parcelas - 1)) : base;
+          const venc = new Date(form.vencimento.value + "T12:00:00");
+          venc.setMonth(venc.getMonth() + i);
+          const { data: criada, error } = await client.from("payables").insert({
+            user_id: userId,
+            tipo,
+            descricao: form.descricao.value,
+            fornecedor: form.fornecedor.value,
+            payable_category: form.categoria.value,
+            centro_custo: form.centro.value,
+            valor,
+            valor_pago: 0,
+            status: "EM_ABERTO",
+            data_lancamento: form.lancamento.value,
+            data_vencimento: core.hojeLocal(venc),
+            observacoes: form.observacoes.value,
+            parcela_grupo: grupo,
+            parcela_numero: tipo === "PARCELADA" ? i + 1 : null,
+            parcela_total: tipo === "PARCELADA" ? parcelas : null,
+            cancelado: false,
+          }).select("id").single();
+          if (error) throw error;
+          const arquivo = form.anexo && form.anexo.files && form.anexo.files[0];
+          if (arquivo && criada && criada.id) {
+            const caminho = `${userId}/payable/${criada.id}/${arquivo.name}`;
+            const up = await client.storage.from("finance-attachments").upload(caminho, arquivo, { upsert: true });
+            if (!up.error) {
+              await client.from("payables").update({ anexo_path: caminho }).eq("id", criada.id).eq("user_id", userId);
+            }
+          }
+        }
+        await historico("payable", null, "despesa", { tipo, valor: total });
+      } else if (acao === "editar") {
+        const patch = { descricao_servico: form.descricao.value };
+        if (form.valor && !form.valor.disabled) patch.valor = Number(form.valor.value);
+        const { error } = await client.from("receivables").update(patch).eq("id", form.id.value).eq("user_id", userId);
+        if (error) throw error;
+        await historico("receivable", form.id.value, "edicao", patch);
+      } else if (acao === "vencer") {
+        const { error } = await client.from("receivables").update({ previsao_pagamento: form.vencimento.value }).eq("id", form.id.value).eq("user_id", userId);
+        if (error) throw error;
+        await historico("receivable", form.id.value, "vencimento", { vencimento: form.vencimento.value });
+      } else if (acao === "caderneta") {
+        const api = sit();
+        const ids = Array.from(ui.selecionados);
+        const debitos = ids
+          .map((id) => receivables().find((r) => String(r.id) === id))
+          .filter(Boolean)
+          .map((r) => ({ id: r.id, saldo: api.saldo(r), vencimento: vencimentoReceber(r) }));
+        const dist = core.distribuir(Number(form.valor.value), debitos);
+        if (!dist.partes.length) throw new Error("Selecione cobranças com saldo.");
+        if (dist.sobra > 0.009) throw new Error("O valor passa do saldo das cobranças selecionadas.");
+        for (const parte of dist.partes) {
+          await rpc("finance_registrar_recebimento", {
+            p_user_id: userId,
+            p_receivable_id: parte.id,
+            p_valor: parte.valor,
+            p_data: form.data.value,
+            p_conta_financeira_id: form.conta.value || null,
+            p_chave: form.chave.value + "-" + parte.id,
+            p_descricao: "Recebimento da caderneta · " + ui.cliente,
+          });
+        }
+        ui.selecionados.clear();
+      } else if (acao === "conciliar") {
+        const linha = (ui.extra.conciliacao || []).find((l) => String(l.id) === String(form.linha.value));
+        const movId = form.movimento.value;
+        if (!linha || !movId) throw new Error("Escolha o movimento do caixa.");
+        const { error } = await client
+          .from("finance_conciliacao")
+          .update({ situacao: "CONCILIADO", cash_movement_id: movId })
+          .eq("id", linha.id)
+          .eq("user_id", userId);
+        if (error) throw error;
+        await client.from("cash_movements").update({ conciliado: true }).eq("id", movId).eq("user_id", userId);
+        await historico("conciliacao", linha.id, "conciliacao", { movimento_id: movId });
+      }
+      fecharDialog();
+      await recarregar();
+    } catch (err) {
+      alert(err.message || String(err));
+    }
+  }
+
+  function baixar(nome, conteudo, tipo) {
+    const blob = new Blob([conteudo], { type: tipo });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = nome;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  function exportarRelatorio(excel) {
+    const rel = linhasRelatorio();
+    const linhas = [rel.headers.join(";")].concat(rel.rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")));
+    baixar((excel ? "relatorio-" : "extrato-") + core.hojeLocal() + ".csv", "\uFEFF" + linhas.join("\n"), "text/csv;charset=utf-8");
+  }
+
+  async function pdfRelatorio() {
+    const rel = linhasRelatorio();
+    const ctor = window.jspdf && window.jspdf.jsPDF;
+    if (!ctor) {
+      window.print();
+      return;
+    }
+    const doc = new ctor();
+    doc.setFontSize(12);
+    doc.text(rel.titulo, 14, 16);
+    doc.setFontSize(9);
+    doc.text(rel.regime, 14, 24);
+    let y = 34;
+    rel.rows.slice(0, 40).forEach((row) => {
+      doc.text(row.join(" | ").slice(0, 110), 14, y);
+      y += 6;
+    });
+    doc.save(rel.titulo.replace(/\s+/g, "-").toLowerCase() + ".pdf");
+  }
+
+  async function importarExtrato(file) {
+    const texto = await file.text();
+    const origem = /\.ofx$/i.test(file.name) || /OFXHEADER|<STMTTRN>/i.test(texto) ? "OFX" : "CSV";
+    const linhas = origem === "OFX" ? core.parseOfx(texto) : core.parseCsv(texto);
+    const client = sb();
+    const userId = uid();
+    for (const linha of linhas) {
+      const { error } = await client.from("finance_conciliacao").insert({
+        user_id: userId,
+        conta_financeira_id: ui.contaId || null,
+        origem,
+        data_movimento: linha.data,
+        descricao: linha.descricao,
+        valor: linha.valor,
+        tipo: linha.tipo,
+        fitid: linha.fitid,
+        situacao: "PENDENTE",
+      });
+      if (error && !/duplicate|unique/i.test(error.message || "")) throw error;
+    }
+    await carregarExtra();
+    render();
+  }
+
+  async function onClick(ev) {
+    const t = ev.target.closest("button, input, select");
+    if (!t) return;
+    if (t.matches("[data-est-fechar]")) {
+      fecharDialog();
+      return;
+    }
+    if (t.dataset.estAba) {
+      ui.vista = t.dataset.estAba;
+      ui.busca = "";
+      ui.situacao = "todos";
+      render();
+      return;
+    }
+    if (t.dataset.estPeriodo) {
+      ui.periodo = t.dataset.estPeriodo;
+      render();
+      return;
+    }
+    if (t.dataset.estKpi) {
+      const mapa = {
+        faturamento: ["receber", "todos"],
+        recebido: ["caixa", "todos"],
+        a_receber: ["receber", "todos"],
+        atraso: ["receber", "Vencido"],
+        a_vencer: ["receber", "A vencer"],
+        desp_pagas: ["caixa", "todos"],
+        desp_pagar: ["pagar", "todos"],
+        saldo: ["caixa", "todos"],
+        resultado: ["relatorios", "todos"],
+      };
+      const dest = mapa[t.dataset.estKpi];
+      if (dest) {
+        ui.vista = dest[0];
+        ui.situacao = dest[1];
+        if (t.dataset.estKpi === "resultado") ui.relatorio = "dre";
+        render();
+      }
+      return;
+    }
+    const rec = t.dataset.estReceber && receivables().find((r) => String(r.id) === t.dataset.estReceber);
+    if (rec) {
+      const saldo = sit() ? sit().saldo(rec) : Number(rec.valor || 0);
+      dialogPadrao(
+        t.dataset.parcial === "1" ? "Recebimento parcial" : "Registrar recebimento",
+        `<input type="hidden" name="receivable" value="${esc(rec.id)}"><input type="hidden" name="chave" value="${esc(chave())}">
+         <label>Valor</label><input name="valor" type="number" min="0.01" step="0.01" value="${t.dataset.parcial === "1" ? "" : saldo}" required>
+         <label>Data</label><input name="data" type="date" value="${core.hojeLocal()}" required>
+         <label>Conta</label><select name="conta">${opcoesConta(ui.contaId)}</select>
+         <label>Descrição</label><input name="descricao" value="${esc(descricaoReceber(rec))}">`,
+        "receber"
+      );
+      return;
+    }
+    const pag = t.dataset.estPagar && payables().find((p) => String(p.id) === t.dataset.estPagar);
+    if (pag) {
+      dialogPadrao(
+        "Registrar pagamento",
+        `<input type="hidden" name="payable" value="${esc(pag.id)}"><input type="hidden" name="chave" value="${esc(chave())}">
+         <label>Valor</label><input name="valor" type="number" min="0.01" step="0.01" value="${core.saldoPagar(pag)}" required>
+         <label>Data</label><input name="data" type="date" value="${core.hojeLocal()}" required>
+         <label>Conta</label><select name="conta">${opcoesConta(ui.contaId)}</select>
+         <label>Descrição</label><input name="descricao" value="${esc(core.textoLimpo(pag.descricao))}">`,
+        "pagar"
+      );
+      return;
+    }
+    if (t.dataset.estEditar) {
+      const item = receivables().find((r) => String(r.id) === t.dataset.estEditar);
+      if (!item) return;
+      const recebido = sit() ? sit().valorRecebido(item) : 0;
+      dialogPadrao(
+        "Editar cobrança",
+        `<input type="hidden" name="id" value="${esc(item.id)}">
+         <label>Descrição</label><input name="descricao" value="${esc(descricaoReceber(item))}">
+         <label>Valor original</label><input name="valor" type="number" step="0.01" value="${sit() ? sit().valorFaturado(item) : item.valor}" ${recebido > 0 ? "disabled" : ""}>`,
+        "editar"
+      );
+      return;
+    }
+    if (t.dataset.estVencer) {
+      const item = receivables().find((r) => String(r.id) === t.dataset.estVencer);
+      if (!item) return;
+      dialogPadrao("Alterar vencimento", `<input type="hidden" name="id" value="${esc(item.id)}"><label>Vencimento</label><input name="vencimento" type="date" value="${esc(vencimentoReceber(item))}" required>`, "vencer");
+      return;
+    }
+    if (t.dataset.estEmitir) {
+      const item = receivables().find((r) => String(r.id) === t.dataset.estEmitir);
+      if (!item) return;
+      const client = sb();
+      const { error } = await client
+        .from("receivables")
+        .update({ cobranca_emitida: true, faturado_em: new Date().toISOString() })
+        .eq("id", item.id)
+        .eq("user_id", uid());
+      if (error) alert(error.message);
+      else {
+        await historico("receivable", item.id, "emissao", {});
+        await recarregar();
+      }
+      return;
+    }
+    if (t.dataset.estVeiculo && typeof window.openVehicleFromFinance === "function") {
+      window.openVehicleFromFinance(t.dataset.estVeiculo);
+      return;
+    }
+    if (t.dataset.estHist) {
+      const itens = (ui.extra.historico || []).filter((h) => String(h.entidade_id) === String(t.dataset.estId));
+      abrirDialog(`<form><h3>Histórico</h3>${itens.map((h) => `<p>${esc(core.dataBr(h.created_at))} · ${esc(h.acao)}</p>`).join("") || "<p>Sem alterações registradas.</p>"}<div class="fin-est-actions"><button type="button" data-est-fechar>Fechar</button></div></form>`);
+      return;
+    }
+    if (t.dataset.estCancelar) {
+      if (!confirm("Cancelar esta cobrança? O registro permanece no histórico.")) return;
+      const { error } = await sb().from("receivables").update({ cancelado: true }).eq("id", t.dataset.estCancelar).eq("user_id", uid());
+      if (error) alert(error.message);
+      else {
+        await historico("receivable", t.dataset.estCancelar, "cancelamento", {});
+        await recarregar();
+      }
+      return;
+    }
+    if (t.dataset.estEstorno) {
+      const motivo = prompt("Motivo do estorno. O lançamento original será preservado.");
+      if (motivo == null) return;
+      try {
+        await rpc("finance_estornar", { p_user_id: uid(), p_movimento_id: t.dataset.estEstorno, p_motivo: motivo });
+        await recarregar();
+      } catch (err) {
+        alert(err.message);
+      }
+      return;
+    }
+    if (t.dataset.estAcao === "nova-receita") {
+      const cats = (ui.extra.categorias || []).filter((c) => c.tipo === "RECEITA" && c.ativa !== false);
+      dialogPadrao(
+        "Lançar receita",
+        `<label>Cliente</label><input name="cliente" required>
+         <label>Descrição</label><input name="descricao" required>
+         <label>Categoria</label><select name="categoria">${cats.map((c) => `<option>${esc(c.nome)}</option>`).join("")}</select>
+         <label>Valor</label><input name="valor" type="number" min="0.01" step="0.01" required>
+         <label>Lançamento</label><input name="lancamento" type="date" value="${core.hojeLocal()}" required>
+         <label>Vencimento</label><input name="vencimento" type="date" value="${core.hojeLocal()}" required>`,
+        "nova-receita"
+      );
+      return;
+    }
+    if (t.dataset.estAcao === "gerar-recorrente") {
+      const mes = core.hojeLocal().slice(0, 7);
+      const modelos = payables().filter((p) => String(p.tipo) === "RECORRENTE" && !p.cancelado);
+      const vistos = new Set();
+      for (const modelo of modelos) {
+        const chaveRec = `${core.textoLimpo(modelo.descricao)}|${modelo.fornecedor || ""}`;
+        if (vistos.has(chaveRec)) continue;
+        vistos.add(chaveRec);
+        const jaExiste = payables().some((p) => `${core.textoLimpo(p.descricao)}|${p.fornecedor || ""}` === chaveRec && String(p.data_vencimento || "").slice(0, 7) === mes);
+        if (jaExiste) continue;
+        const dia = String(modelo.data_vencimento || core.hojeLocal()).slice(8, 10) || "10";
+        const { error } = await sb().from("payables").insert({
+          user_id: uid(),
+          tipo: "RECORRENTE",
+          descricao: modelo.descricao,
+          fornecedor: modelo.fornecedor || null,
+          payable_category: modelo.payable_category || null,
+          centro_custo: modelo.centro_custo || null,
+          valor: modelo.valor,
+          valor_pago: 0,
+          status: "EM_ABERTO",
+          data_lancamento: core.hojeLocal(),
+          data_vencimento: `${mes}-${dia}`,
+          observacoes: modelo.observacoes || null,
+          cancelado: false,
+        });
+        if (error) {
+          alert(error.message);
+          return;
+        }
+      }
+      await historico("payable", null, "recorrentes_mes", { mes });
+      await recarregar();
+      return;
+    }
+    if (t.dataset.estAcao === "nova-despesa") {
+      const cats = (ui.extra.categorias || []).filter((c) => c.tipo === "DESPESA" && c.ativa !== false);
+      const centros = (ui.extra.centros || []).filter((c) => c.ativo !== false);
+      dialogPadrao(
+        "Nova despesa",
+        `<label>Fornecedor</label><input name="fornecedor" required>
+         <label>Descrição</label><input name="descricao" required>
+         <label>Categoria</label><select name="categoria">${cats.map((c) => `<option>${esc(c.nome)}</option>`).join("")}</select>
+         <label>Centro de custo</label><select name="centro">${centros.map((c) => `<option>${esc(c.nome)}</option>`).join("")}</select>
+         <label>Tipo</label><select name="tipo"><option value="UNICA">Única</option><option value="RECORRENTE">Recorrente</option><option value="PARCELADA">Parcelada</option></select>
+         <label>Parcelas</label><input name="parcelas" type="number" min="1" value="1">
+         <label>Valor</label><input name="valor" type="number" min="0.01" step="0.01" required>
+         <label>Lançamento</label><input name="lancamento" type="date" value="${core.hojeLocal()}" required>
+         <label>Vencimento</label><input name="vencimento" type="date" value="${core.hojeLocal()}" required>
+         <label>Observações</label><textarea name="observacoes"></textarea>
+         <label>Comprovante</label><input name="anexo" type="file" accept="image/*,.pdf">`,
+        "nova-despesa"
+      );
+      return;
+    }
+    if (t.dataset.estAcao === "transferir") {
+      dialogPadrao(
+        "Transferência entre contas",
+        `<label>Origem</label><select name="origem">${opcoesConta(ui.contaId)}</select>
+         <label>Destino</label><select name="destino">${opcoesConta()}</select>
+         <label>Valor</label><input name="valor" type="number" min="0.01" step="0.01" required>
+         <label>Data</label><input name="data" type="date" value="${core.hojeLocal()}" required>
+         <label>Descrição</label><input name="descricao" value="Transferência entre contas">`,
+        "transferir"
+      );
+      return;
+    }
+    if (t.dataset.estAcao === "caderneta-pagar") {
+      if (!ui.selecionados.size) {
+        alert("Selecione ao menos uma cobrança.");
+        return;
+      }
+      dialogPadrao(
+        "Receber cobranças selecionadas",
+        `<input type="hidden" name="chave" value="${esc(chave())}">
+         <label>Valor</label><input name="valor" type="number" min="0.01" step="0.01" required>
+         <label>Data</label><input name="data" type="date" value="${core.hojeLocal()}" required>
+         <label>Conta</label><select name="conta">${opcoesConta(ui.contaId)}</select>`,
+        "caderneta"
+      );
+      return;
+    }
+    if (t.dataset.estAcao === "caderneta-print") {
+      window.print();
+      return;
+    }
+    if (t.dataset.estAcao === "caderneta-export") {
+      const api = sit();
+      const linhas = [["Placa", "Descricao", "Vencimento", "Saldo", "Situacao"]].concat(
+        cobrancasCliente(ui.cliente).map((r) => {
+          const v = veiculoDe(r.vehicle_id);
+          return [(v && v.placa) || "", descricaoReceber(r), core.dataBr(vencimentoReceber(r)), core.money(api ? api.saldo(r) : 0), core.situacaoReceber(r, api)];
+        })
+      );
+      baixar("caderneta-" + core.hojeLocal() + ".csv", "\uFEFF" + linhas.map((r) => r.join(";")).join("\n"), "text/csv;charset=utf-8");
+      return;
+    }
+    if (t.dataset.estAcao === "rel-print") window.print();
+    if (t.dataset.estAcao === "rel-excel") exportarRelatorio(true);
+    if (t.dataset.estAcao === "rel-pdf") pdfRelatorio();
+    if (t.dataset.estConciliar) {
+      try {
+        const linha = t.dataset.estConciliar;
+        const mov = t.dataset.mov;
+        const { error } = await sb().from("finance_conciliacao").update({ situacao: "CONCILIADO", cash_movement_id: mov }).eq("id", linha).eq("user_id", uid());
+        if (error) throw error;
+        await sb().from("cash_movements").update({ conciliado: true }).eq("id", mov).eq("user_id", uid());
+        await carregarExtra();
+        render();
+      } catch (err) {
+        alert(err.message);
+      }
+      return;
+    }
+    if (t.dataset.estConciliarManual) {
+      const opcoes = cash()
+        .filter((m) => core.movimentoRealizado(m) && !m.conciliado)
+        .slice(0, 80)
+        .map((m) => `<option value="${esc(m.id)}">${esc(core.dataBr(m.data_movimento))} · ${esc(core.money(m.valor))} · ${esc(core.textoLimpo(m.descricao))}</option>`)
+        .join("");
+      dialogPadrao("Conciliar com movimento existente", `<input type="hidden" name="linha" value="${esc(t.dataset.estConciliarManual)}"><label>Movimento do caixa</label><select name="movimento">${opcoes}</select>`, "conciliar");
+      return;
+    }
+    if (t.dataset.estAdd) {
+      const input = document.querySelector(`[data-est-novo="${t.dataset.estAdd}"]`);
+      const nome = (input && input.value.trim()) || "";
+      if (!nome) return;
+      const tipo = t.dataset.estAdd;
+      let error = null;
+      if (tipo === "conta") ({ error } = await sb().from("finance_contas").insert({ user_id: uid(), nome, tipo: "OUTRA", ativa: true }));
+      else if (tipo === "centro") ({ error } = await sb().from("finance_centros").insert({ user_id: uid(), nome, ativo: true }));
+      else if (tipo === "cat-receita") ({ error } = await sb().from("finance_categorias").insert({ user_id: uid(), tipo: "RECEITA", nome, ativa: true }));
+      else ({ error } = await sb().from("finance_categorias").insert({ user_id: uid(), tipo: "DESPESA", nome, ativa: true }));
+      if (error) alert(error.message);
+      else {
+        await carregarExtra();
+        render();
+      }
+      return;
+    }
+    if (t.dataset.estRenomear) {
+      const nome = prompt("Novo nome");
+      if (!nome) return;
+      const tipo = t.dataset.estRenomear;
+      const tabela = tipo === "conta" ? "finance_contas" : tipo === "centro" ? "finance_centros" : "finance_categorias";
+      const { error } = await sb().from(tabela).update({ nome }).eq("id", t.dataset.estId).eq("user_id", uid());
+      if (error) alert(error.message);
+      else {
+        await carregarExtra();
+        render();
+      }
+      return;
+    }
+    if (t.dataset.estInativar) {
+      const tipo = t.dataset.estInativar;
+      const tabela = tipo === "conta" ? "finance_contas" : tipo === "centro" ? "finance_centros" : "finance_categorias";
+      const campo = tipo === "centro" ? "ativo" : "ativa";
+      const atual = (tipo === "conta" ? ui.extra.contas : tipo === "centro" ? ui.extra.centros : ui.extra.categorias).find((x) => String(x.id) === String(t.dataset.estId));
+      const ligado = atual && atual[campo] !== false;
+      const { error } = await sb().from(tabela).update({ [campo]: !ligado }).eq("id", t.dataset.estId).eq("user_id", uid());
+      if (error) alert(error.message);
+      else {
+        await carregarExtra();
+        render();
+      }
+    }
+  }
+
+  function onChange(ev) {
+    const t = ev.target;
+    if (t.matches("[data-est-busca]")) {
+      ui.busca = t.value;
+      render();
+      const busca = root() && root().querySelector("[data-est-busca]");
+      if (busca) {
+        busca.focus();
+        busca.setSelectionRange(busca.value.length, busca.value.length);
+      }
+    }
+    if (t.matches("[data-est-situacao]")) {
+      ui.situacao = t.value;
+      render();
+    }
+    if (t.matches("[data-est-conta]")) {
+      ui.contaId = t.value;
+      render();
+    }
+    if (t.matches("[data-est-cliente]")) {
+      ui.cliente = t.value;
+      ui.selecionados.clear();
+      render();
+    }
+    if (t.matches("[data-est-sel]")) {
+      if (t.checked) ui.selecionados.add(String(t.dataset.estSel));
+      else ui.selecionados.delete(String(t.dataset.estSel));
+    }
+    if (t.matches("[data-est-relatorio]")) {
+      ui.relatorio = t.value;
+      render();
+    }
+    if (t.matches("[data-est-de]")) {
+      ui.custom.de = t.value;
+      render();
+    }
+    if (t.matches("[data-est-ate]")) {
+      ui.custom.ate = t.value;
+      render();
+    }
+    if (t.matches("[data-est-extrato]") && t.files && t.files[0]) {
+      importarExtrato(t.files[0]).catch((err) => alert(err.message || String(err)));
+    }
+  }
+
+  function bind() {
+    document.addEventListener("click", (ev) => {
+      if (ev.target.closest("#finEstruturaRoot, #finEstDialog")) onClick(ev);
+    });
+    document.addEventListener("change", (ev) => {
+      if (ev.target.closest("#finEstruturaRoot, #finEstDialog")) onChange(ev);
+    });
+    document.addEventListener("submit", (ev) => {
+      const form = ev.target.closest("#finEstDialog form[data-est-form]");
+      if (!form) return;
+      ev.preventDefault();
+      onSubmit(form);
+    });
+  }
+
+  function wrap() {
+    if (window.caixaOperacional && typeof window.caixaOperacional.captura === "function" && !window.caixaOperacional.__estrutura) {
+      const orig = window.caixaOperacional.captura.bind(window.caixaOperacional);
+      window.caixaOperacional.captura = function (view) {
+        const aba = core.mapearAba(view);
+        if (aba) {
+          ativar(aba);
+          return true;
+        }
+        return orig(view);
+      };
+      const vistaOrig = window.caixaOperacional.vista;
+      window.caixaOperacional.vista = function () {
+        const view = document.getElementById("viewFinanceiro");
+        if (view && view.classList.contains("fin-estrutura-on")) return ui.vista;
+        return typeof vistaOrig === "function" ? vistaOrig() : ui.vista;
+      };
+      window.caixaOperacional.__estrutura = true;
+    }
+    if (typeof window.setFinanceView === "function" && !window.setFinanceView.__estrutura) {
+      const origSet = window.setFinanceView;
+      const wrapped = function (view) {
+        const aba = core.mapearAba(view);
+        if (aba) {
+          ativar(aba);
+          return;
+        }
+        return origSet(view);
+      };
+      wrapped.__estrutura = true;
+      window.setFinanceView = wrapped;
+    }
+  }
+
+  function boot() {
+    ensureRoot();
+    bind();
+    wrap();
+    const view = document.getElementById("viewFinanceiro");
+    if (view) {
+      const obs = new MutationObserver(() => {
+        if (!view.classList.contains("hidden") && !view.classList.contains("fin-estrutura-on")) ativar(ui.vista || "visao");
+      });
+      obs.observe(view, { attributes: true, attributeFilter: ["class"] });
+    }
+    window.setInterval(wrap, 1500);
+  }
+
+  window.financeEstrutura = {
+    ativar,
+    vista: () => ui.vista,
+    render,
+  };
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+})();

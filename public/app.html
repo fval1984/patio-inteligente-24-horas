@@ -7991,6 +7991,7 @@
     <link rel="stylesheet" href="/cobranca-module.css?v=20261116vis1" />
     <link rel="stylesheet" href="/remocao.css?v=20261221ger3" />
     <link rel="stylesheet" href="/caixa-operacional.css?v=20261126entradas1" />
+    <link rel="stylesheet" href="/finance-estrutura.css?v=20261222fin3" />
   </head>
   <body class="auth-screen-active">
     <noscript>
@@ -8100,12 +8101,14 @@
                 <span class="dashboard-system-btn__title">Financeiro</span>
               </button>
               <div class="ag-nav-sub" id="agNavFinanceSub">
-                <button type="button" class="ag-nav-subbtn" data-ag-go="fin:dashboard">Visão Geral</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="fin:entradas">Entradas</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="fin:saidas">Saídas</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="fin:caixa">Caixa</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="fin:recorrentes">Despesas Recorrentes</button>
+                <button type="button" class="ag-nav-subbtn" data-ag-go="fin:visao">Visão geral</button>
+                <button type="button" class="ag-nav-subbtn" data-ag-go="fin:receber">Contas a receber</button>
+                <button type="button" class="ag-nav-subbtn" data-ag-go="fin:pagar">Contas a pagar</button>
+                <button type="button" class="ag-nav-subbtn" data-ag-go="fin:caixa">Caixa e bancos</button>
+                <button type="button" class="ag-nav-subbtn" data-ag-go="fin:caderneta">Caderneta</button>
+                <button type="button" class="ag-nav-subbtn" data-ag-go="fin:conciliacao">Conciliação bancária</button>
                 <button type="button" class="ag-nav-subbtn" data-ag-go="fin:relatorios">Relatórios</button>
+                <button type="button" class="ag-nav-subbtn" data-ag-go="fin:config">Configurações financeiras</button>
               </div>
             </div>
             <div class="ag-nav-group" data-nav-module="parceiros">
@@ -11421,7 +11424,14 @@
         <details class="header-menu-details" id="headerDetailsFinance">
           <summary>Financeiro</summary>
           <div class="header-menu-nested">
-            <button type="button" data-finance-subview="aguardando">Caixa</button>
+            <button type="button" data-finance-subview="visao">Visão geral</button>
+            <button type="button" data-finance-subview="receber">Contas a receber</button>
+            <button type="button" data-finance-subview="pagar">Contas a pagar</button>
+            <button type="button" data-finance-subview="caixa">Caixa e bancos</button>
+            <button type="button" data-finance-subview="caderneta">Caderneta</button>
+            <button type="button" data-finance-subview="conciliacao">Conciliação bancária</button>
+            <button type="button" data-finance-subview="relatorios">Relatórios</button>
+            <button type="button" data-finance-subview="config">Configurações financeiras</button>
           </div>
         </details>
 
@@ -11468,7 +11478,7 @@
     <script src="/vendor/supabase.umd.js"></script>
     <script src="/finance-persist-audit.js?v=20260605persist"></script>
     <script src="/finance-restore-settled-plan.js?v=20260818restore7"></script>
-    <script src="/caderneta-situacao.js?v=20261201cad1"></script>
+    <script src="/caderneta-situacao.js?v=20261222fin1"></script>
     <script src="/ficha-consulta-painel.js?v=20261201ficha3"></script>
     <script src="/finance-module.js?v=20261216edit1"></script>
     <script src="/acerto-parcial.js?v=20261202pgparcial1"></script>
@@ -11522,6 +11532,8 @@
     <script src="/vinculo-filtros.js?v=20261124per1"></script>
     <script src="/liberacao-financeiro.js?v=20261126entradas1"></script>
     <script src="/caixa-operacional.js?v=20261211visaogeral1"></script>
+    <script src="/finance-estrutura-core.js?v=20261222fin3"></script>
+    <script src="/finance-estrutura.js?v=20261222fin3"></script>
     <script src="/parceiro-caderneta.js?v=20261117cad1"></script>
     <script src="/patio-extrato-service.js?v=20261105resumo2"></script>
     <script src="/patio-extrato-ui.js?v=20261124placa1"></script>
@@ -12687,18 +12699,9 @@
           openPatioSubview(go.slice(6));
         } else if (go.indexOf("fin:") === 0) {
           const vista = go.slice(4);
-          if (vista === "entradas" || vista === "receber") {
-            openPartnerSubview("cadernetas");
-            syncAgSideNav();
-            return;
-          }
           openMainView("financeiro");
-          if (vista === "dashboard" || vista === "visao" || vista === "visao_geral" || vista === "relatorios") {
-            if (typeof setFinanceView === "function") setFinanceView(vista === "relatorios" ? "relatorios" : "dashboard");
-          } else if (vista === "recorrentes") {
-            if (typeof setFinanceView === "function") setFinanceView("recorrentes");
-          } else if (window.caixaOperacional && typeof window.caixaOperacional.captura === "function") {
-            window.caixaOperacional.captura(vista);
+          if (window.financeEstrutura && typeof window.financeEstrutura.ativar === "function") {
+            window.financeEstrutura.ativar(vista === "dashboard" ? "visao" : vista);
           } else if (typeof setFinanceView === "function") {
             setFinanceView(vista);
           }
@@ -12723,8 +12726,10 @@
         let key = "";
         if (visible("viewPatio")) key = "patio:" + (currentPatioView || "no_patio");
         else if (visible("viewFinanceiro")) {
-          const vista = window.caixaOperacional && typeof window.caixaOperacional.vista === "function" ? window.caixaOperacional.vista() : "entradas";
-          key = "fin:" + vista;
+          const vista = window.financeEstrutura && typeof window.financeEstrutura.vista === "function"
+            ? window.financeEstrutura.vista()
+            : window.caixaOperacional && typeof window.caixaOperacional.vista === "function" ? window.caixaOperacional.vista() : "visao";
+          key = "fin:" + (vista === "dashboard" ? "visao" : vista);
         } else if (visible("viewParceiros")) key = "parceiros:" + (currentPartnerView || "escritorios");
         else if (visible("viewLista")) key = "lista:" + (currentListaView || "vnp");
         else if (visible("viewConfiguracoes")) key = "config:" + (typeof currentConfigSubview !== "undefined" ? currentConfigSubview : "dados");
@@ -31696,6 +31701,7 @@ ${body}
         }
         const dataMov = opts.dataMovimento || toLocalYmd(new Date().toISOString());
         const formaPagamento = opts.formaPagamento || financeReceivableFormaPagamento(receivable);
+        const jaTinhaRecebido = window.cadernetaSituacao ? window.cadernetaSituacao.valorRecebido(receivable) > 0.009 : false;
         const vehicle = state.vehicles.find((v) => v.id === receivable.vehicle_id);
         const { meta: recMeta, text: recObsText } = financeMetaUnpack(financeReceivableMetaText(receivable));
         const aplicado = window.cadernetaSituacao
@@ -31728,6 +31734,7 @@ ${body}
         let { error } = await runRecUpdate({
           status: statusGravar,
           valor: valorGravar,
+          valor_recebido: aplicado ? aplicado.recebido : totalAtual,
           financeiro_aprovado_contas_receber: true,
           responsavel_pagamento: obsPacked || receivable.responsavel_pagamento,
         });
@@ -31785,6 +31792,7 @@ ${body}
             vehicle,
             aprovadoCaixa: true,
             descricao: opts.descricao,
+            novaParcela: jaTinhaRecebido,
           });
           if (cashResult.error) {
             if (quiet) console.warn("Pagamento confirmado, mas não foi possível registrar a entrada no caixa.", cashResult.error);
@@ -32065,9 +32073,20 @@ ${body}
           };
         }
 
-        const existingMov = await findExistingReceivableCashMovement(receivableId, uid, {
+        let existingMov = await findExistingReceivableCashMovement(receivableId, uid, {
           forApprovedPayment: aprovadoCaixa === true,
         });
+        if (opts.novaParcela && existingMov) {
+          const recente = (state.cash || []).find((m) => {
+            if (String(m.conta_id) !== String(receivableId)) return false;
+            if (Number(m.valor) !== Number(valor)) return false;
+            return String(m.data_movimento || "").slice(0, 10) === String(dataMov).slice(0, 10);
+          });
+          if (recente && recente.created_at && Date.now() - new Date(recente.created_at).getTime() < 120000) {
+            return { data: recente, error: null };
+          }
+          existingMov = null;
+        }
         const isoMov = new Date(String(dataMov).includes("T") ? dataMov : `${dataMov}T12:00:00`).toISOString();
         const cashFlags = aprovadoCaixa
           ? { aprovado_caixa: true, excluir_do_saldo: false }

@@ -92,12 +92,13 @@
   }
 
   function saldo(r) {
+    if (r && r.cancelado) return 0;
     return round(Math.max(0, valorFaturado(r) - valorDesconto(r) - valorRecebido(r)));
   }
 
   function vencimento(r) {
     const meta = metaDe(r);
-    return ymd(meta.vencimento) || ymd(r?.data_vencimento) || ymd(r?.period_end) || ymd(r?.created_at);
+    return ymd(meta.vencimento) || ymd(r?.previsao_pagamento) || ymd(r?.data_vencimento) || ymd(r?.period_end) || ymd(r?.created_at);
   }
 
   function origem(r) {
@@ -116,6 +117,7 @@
     const recebido = valorRecebido(r);
     const due = vencimento(r);
     const dia = hoje(agora);
+    if (r && r.cancelado) return "Cancelado";
     if (restante <= 0.009) return "Recebido";
     if (due && dia && due < dia) return "Atrasado";
     if (recebido > 0.009) return "Parcialmente recebido";
