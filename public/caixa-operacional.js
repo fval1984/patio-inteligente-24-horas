@@ -2558,7 +2558,14 @@
       fecharCamadas();
       if (typeof global.loadReceivables === "function") await global.loadReceivables();
       recebivelMap = null;
-      if (typeof global.openPartnerSubview === "function") global.openPartnerSubview("cadernetas");
+      const vehicleId = linhas[0] && linhas[0].vehicleId;
+      const vehicle = (dados()?.vehicles || []).find((v) => String(v.id) === String(vehicleId || ""));
+      const partnerId = vehicle ? String(vehicle.responsavel_financeiro_id || vehicle.localizador_id || "").trim() : "";
+      if (partnerId && typeof global.abrirCadernetaParceiro === "function") global.abrirCadernetaParceiro(partnerId);
+      else if (typeof global.openFinanceSubview === "function") {
+        if (typeof global.openMainView === "function") global.openMainView("financeiro");
+        global.openFinanceSubview("receber");
+      }
     } catch (err) {
       alert(err?.message || "Não foi possível concluir o lançamento financeiro.");
       if (botao) botao.disabled = false;
@@ -2655,7 +2662,8 @@
     if (view === "entradas" || view === "receber") {
       ativo = false;
       document.getElementById("viewFinanceiro")?.classList.remove("caixa-op-on");
-      if (typeof global.openPartnerSubview === "function") global.openPartnerSubview("cadernetas");
+      if (typeof global.openMainView === "function") global.openMainView("financeiro");
+      if (typeof global.openFinanceSubview === "function") global.openFinanceSubview("receber");
       return true;
     }
     if (!TELAS.has(view)) {

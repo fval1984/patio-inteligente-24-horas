@@ -281,6 +281,7 @@
     const view = document.getElementById("viewFinanceiro");
     if (!view) return;
     ui.vista = vista || ui.vista || "visao";
+    if (ui.vista === "caderneta") ui.vista = "receber";
     if (!view.classList.contains("fin-estrutura-on")) view.classList.add("fin-estrutura-on");
     if (view.classList.contains("caixa-op-on")) view.classList.remove("caixa-op-on");
     const titulo = document.getElementById("agPageTitle");

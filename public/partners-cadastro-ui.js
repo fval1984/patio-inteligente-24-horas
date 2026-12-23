@@ -20,6 +20,9 @@
   let _pagePartnerId = "";
   let _pageOptions = null;
   let _pageHistSearch = "";
+  let _pageTab = "dados";
+  let _cadernetaMes = "";
+  let _cadernetaTexto = "";
 
   const DOC_TIPOS = [
     { value: "CONTRATO", label: "Contrato" },
@@ -100,6 +103,61 @@
       .pc-partner-page { display: flex; flex-direction: column; gap: 14px; }
       .pc-partner-page .pc-page-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; justify-content: space-between; }
       .pc-partner-page .pc-page-head h2 { margin: 0; }
+      .pc-page-tabs {
+        display: flex; flex-wrap: wrap; gap: 6px;
+        margin: 0; padding: 0 0 4px;
+      }
+      .pc-page-tab {
+        padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border, #e2e8f0);
+        background: var(--card, #fff); color: var(--text, #0f2744); cursor: pointer; font-size: 0.88rem;
+      }
+      .pc-page-tab.active {
+        color: #fff; border-color: #0f3d2e; background: #0f3d2e;
+      }
+      .pc-page-panel { display: flex; flex-direction: column; gap: 14px; }
+      .pc-page-panel[hidden] { display: none !important; }
+      .pc-partner-page button.pc-page-tab {
+        background: #fff !important; color: #0f2744 !important; border: 1px solid #c5d9cc !important;
+        box-shadow: none !important;
+      }
+      .pc-partner-page button.pc-page-tab.active {
+        background: #0f3d2e !important; color: #fff !important; border-color: #0f3d2e !important;
+      }
+      .pc-caderneta-kpis {
+        display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0 0 12px;
+      }
+      .pc-caderneta-kpi {
+        padding: 10px 12px; border: 1px solid var(--border, #e2e8f0); border-radius: 10px; background: var(--card, #fff);
+      }
+      .pc-caderneta-kpi span { display: block; font-size: 0.78rem; color: var(--muted, #64748b); }
+      .pc-caderneta-kpi strong { display: block; margin-top: 4px; font-size: 1.05rem; color: var(--text, #0f2744); }
+      .pc-caderneta-nav, .pc-caderneta-acoes {
+        display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px;
+      }
+      .pc-caderneta-nav select { min-height: 38px; }
+      .pc-caderneta-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+      .pc-caderneta-table th, .pc-caderneta-table td {
+        padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border, #e2e8f0); color: var(--text, #0f2744);
+      }
+      @media (max-width: 720px) {
+        .pc-caderneta-kpis { grid-template-columns: 1fr; }
+        .pc-caderneta-table thead { display: none; }
+        .pc-caderneta-table, .pc-caderneta-table tbody, .pc-caderneta-table tr, .pc-caderneta-table td { display: block; width: 100%; }
+        .pc-caderneta-table tr { border: 1px solid var(--border, #e2e8f0); border-radius: 10px; margin: 0 0 8px; padding: 6px 0; }
+        .pc-caderneta-table td { border: 0; display: flex; justify-content: space-between; gap: 10px; }
+        .pc-caderneta-table td::before { content: attr(data-label); color: var(--muted, #64748b); font-size: 0.78rem; }
+      }
+      @media print {
+        body.pc-print-caderneta * { visibility: hidden !important; }
+        body.pc-print-caderneta #pcPageCaderneta,
+        body.pc-print-caderneta #pcPageCaderneta * { visibility: visible !important; }
+        body.pc-print-caderneta #pcPageCaderneta {
+          position: absolute; left: 0; top: 0; width: 100%; background: #fff; color: #111;
+        }
+        body.pc-print-caderneta .pc-caderneta-acoes,
+        body.pc-print-caderneta .pc-caderneta-nav button,
+        body.pc-print-caderneta [data-pc-caderneta-veiculo] { display: none !important; }
+      }
       .pc-partner-page .pc-ro {
         min-height: 38px; padding: 8px 10px; border-radius: 8px;
         border: 1px solid var(--border, #e2e8f0); background: var(--card, #fff); color: var(--text, #0f2744);
@@ -1909,8 +1967,24 @@
   }
 
   function pageState(options) {
-    if (options && options.state) return options.state;
-    return _lastState || { partners: [], vehicles: [], receivables: [] };
+    const live = global.__ampliState || {};
+    if (options && options.state) {
+      return {
+        partners: options.state.partners || [],
+        vehicles: options.state.vehicles || [],
+        receivables: options.state.receivables || [],
+        cash: options.state.cash || live.cash || [],
+      };
+    }
+    if (live.vehicles || live.receivables || live.cash) {
+      return {
+        partners: live.partners || (_lastState && _lastState.partners) || [],
+        vehicles: live.vehicles || (_lastState && _lastState.vehicles) || [],
+        receivables: live.receivables || (_lastState && _lastState.receivables) || [],
+        cash: live.cash || (_lastState && _lastState.cash) || [],
+      };
+    }
+    return _lastState || { partners: [], vehicles: [], receivables: [], cash: [] };
   }
 
   function partnerCategoryOf(partner) {
@@ -2169,6 +2243,410 @@
     );
   }
 
+  function dinheiroCaderneta(valor) {
+    const fmt = _lastCtx && _lastCtx.formatCurrency;
+    if (typeof fmt === "function") return fmt(valor);
+    return Number(valor || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  }
+
+  function diaCaderneta(valor) {
+    if (!valor) return "";
+    const bruto = String(valor);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(bruto)) return bruto;
+    const data = new Date(valor);
+    if (!Number.isNaN(data.getTime())) {
+      return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/Sao_Paulo",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(data);
+    }
+    const dia = bruto.slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(dia) ? dia : "";
+  }
+
+  function dataCaderneta(valor) {
+    const dia = diaCaderneta(valor);
+    if (!dia) return "—";
+    const p = dia.split("-");
+    return p[2] + "/" + p[1] + "/" + p[0];
+  }
+
+  function mesAtualCaderneta() {
+    return diaCaderneta(new Date()).slice(0, 7);
+  }
+
+  function mesCadernetaAtual() {
+    if (!/^\d{4}-\d{2}$/.test(_cadernetaMes)) _cadernetaMes = mesAtualCaderneta();
+    return _cadernetaMes;
+  }
+
+  function rotuloMesCaderneta(ym) {
+    const nomes = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+    const mes = Number(String(ym || "").slice(5, 7));
+    return (nomes[mes - 1] || ym) + " de " + String(ym || "").slice(0, 4);
+  }
+
+  function rppIdDoVeiculo(vehicle) {
+    if (!vehicle) return "";
+    return String(vehicle.responsavel_financeiro_id || vehicle.localizador_id || "").trim();
+  }
+
+  function dataCobrancaCaderneta(receivable, vehicle) {
+    return (
+      diaCaderneta(vehicle && vehicle.data_saida) ||
+      diaCaderneta(receivable && receivable.period_end) ||
+      diaCaderneta(receivable && receivable.data_lancamento) ||
+      diaCaderneta(receivable && receivable.created_at)
+    );
+  }
+
+  function saldoCaderneta(receivable, api) {
+    if (api) return api.saldo(receivable);
+    return Math.max(0, Number(receivable && receivable.valor || 0) - Number(receivable && receivable.valor_recebido || 0));
+  }
+
+  function recebidoCaderneta(receivable, api) {
+    if (api) return api.valorRecebido(receivable);
+    return Number(receivable && receivable.valor_recebido || 0);
+  }
+
+  function faturadoCaderneta(receivable, api) {
+    if (api) return api.valorFaturado(receivable);
+    return Number(receivable && receivable.valor || 0);
+  }
+
+  function cobrancasDoParceiro(partner, stateLike) {
+    const vehicles = (stateLike && stateLike.vehicles) || [];
+    const receivables = (stateLike && stateLike.receivables) || [];
+    const byId = {};
+    vehicles.forEach(function (v) {
+      if (v && v.id) byId[String(v.id)] = v;
+    });
+    const nome = String((partner && partner.nome) || "").trim().toLowerCase();
+    return receivables.filter(function (r) {
+      if (!r || r.cancelado) return false;
+      const vehicle = r.vehicle_id ? byId[String(r.vehicle_id)] : null;
+      const rppId = rppIdDoVeiculo(vehicle);
+      if (rppId) return rppId === String(partner.id);
+      const gravado = String((vehicle && vehicle.responsavel_financeiro_nome) || r.responsavel_pagamento || "")
+        .replace(/^\[\[finmeta:[\s\S]*?\]\]/, "")
+        .trim()
+        .toLowerCase();
+      return !!(nome && gravado && gravado === nome);
+    });
+  }
+
+  function movimentoCaixaCaderneta(mov) {
+    if (!mov) return false;
+    if (mov.excluir_do_saldo === true || mov.aprovado_caixa === false) return false;
+    if (!(Number(mov.valor || 0) > 0)) return false;
+    const tipo = String(mov.tipo_conta || "").toUpperCase();
+    if (tipo !== "RECEBER" && tipo !== "ENTRADA") return false;
+    if (mov.transferencia_id || mov.estorno_de || mov.estornado) return false;
+    return true;
+  }
+
+  function pagamentosDoParceiro(cobrancas, stateLike, api) {
+    const porId = {};
+    (cobrancas || []).forEach(function (r) {
+      if (r && r.id) porId[String(r.id)] = r;
+    });
+    const caixaPorCobranca = {};
+    const pagamentos = [];
+    ((stateLike && stateLike.cash) || []).forEach(function (mov) {
+      if (!movimentoCaixaCaderneta(mov)) return;
+      let rec = mov.conta_id ? porId[String(mov.conta_id)] : null;
+      if (!rec) {
+        const desc = String(mov.descricao || "");
+        Object.keys(porId).some(function (id) {
+          if (id && desc.indexOf(id) >= 0) {
+            rec = porId[id];
+            return true;
+          }
+          return false;
+        });
+      }
+      if (!rec) return;
+      const chave = String(rec.id);
+      caixaPorCobranca[chave] = (caixaPorCobranca[chave] || 0) + Number(mov.valor || 0);
+      pagamentos.push({
+        data: diaCaderneta(mov.data_movimento),
+        valor: Number(mov.valor || 0),
+        receivable: rec,
+        origem: "caixa",
+      });
+    });
+    (cobrancas || []).forEach(function (r) {
+      const recebido = recebidoCaderneta(r, api);
+      const noCaixa = caixaPorCobranca[String(r.id)] || 0;
+      const resto = Math.round((recebido - noCaixa) * 100) / 100;
+      if (!(resto > 0.009)) return;
+      const meta = api && typeof api.metaDe === "function" ? api.metaDe(r) : {};
+      pagamentos.push({
+        data: diaCaderneta(meta.data_pagamento || r.data_recebimento || r.pago_em || r.updated_at || r.created_at),
+        valor: resto,
+        receivable: r,
+        origem: "receber",
+      });
+    });
+    return pagamentos;
+  }
+
+  function anosCaderneta(cobrancas, pagamentos, byId) {
+    const anos = {};
+    const atual = Number(mesAtualCaderneta().slice(0, 4));
+    for (let ano = atual - 5; ano <= atual + 1; ano += 1) anos[String(ano)] = true;
+    (cobrancas || []).forEach(function (r) {
+      const dia = dataCobrancaCaderneta(r, byId[String(r.vehicle_id)]);
+      if (dia) anos[dia.slice(0, 4)] = true;
+    });
+    (pagamentos || []).forEach(function (p) {
+      if (p.data) anos[p.data.slice(0, 4)] = true;
+    });
+    return Object.keys(anos).sort();
+  }
+
+  function montarCaderneta(partner, options) {
+    const api = global.cadernetaSituacao;
+    const stateLike = pageState(options);
+    const vehicles = stateLike.vehicles || [];
+    const byId = {};
+    vehicles.forEach(function (v) {
+      if (v && v.id) byId[String(v.id)] = v;
+    });
+    const cobrancas = cobrancasDoParceiro(partner, stateLike);
+    const pagamentos = pagamentosDoParceiro(cobrancas, stateLike, api);
+    const mes = mesCadernetaAtual();
+    let saldoGeral = 0;
+    let totalMensal = 0;
+    let abertoMes = 0;
+    let recebidoMes = 0;
+    const pendentes = [];
+    cobrancas.forEach(function (r) {
+      const saldo = saldoCaderneta(r, api);
+      saldoGeral += saldo;
+      const dia = dataCobrancaCaderneta(r, byId[String(r.vehicle_id)]);
+      if (!dia || dia.slice(0, 7) !== mes) return;
+      totalMensal += faturadoCaderneta(r, api);
+      if (saldo > 0.009) {
+        abertoMes += saldo;
+        pendentes.push(r);
+      }
+    });
+    const pagosMes = pagamentos.filter(function (p) {
+      return p.data && p.data.slice(0, 7) === mes;
+    });
+    pagosMes.forEach(function (p) {
+      recebidoMes += Number(p.valor || 0);
+    });
+    pendentes.sort(function (a, b) {
+      return String(dataCobrancaCaderneta(b, byId[String(b.vehicle_id)])).localeCompare(String(dataCobrancaCaderneta(a, byId[String(a.vehicle_id)])));
+    });
+    pagosMes.sort(function (a, b) {
+      return String(b.data).localeCompare(String(a.data));
+    });
+    return {
+      api: api,
+      byId: byId,
+      mes: mes,
+      anos: anosCaderneta(cobrancas, pagamentos, byId),
+      pendentes: pendentes,
+      pagosMes: pagosMes,
+      saldoGeral: Math.round(saldoGeral * 100) / 100,
+      totalMensal: Math.round(totalMensal * 100) / 100,
+      abertoMes: Math.round(abertoMes * 100) / 100,
+      recebidoMes: Math.round(recebidoMes * 100) / 100,
+    };
+  }
+
+  function linhaVeiculoCaderneta(vehicle) {
+    const placa = (vehicle && vehicle.placa) || "—";
+    if (!vehicle) return escapeHtmlDefault(placa);
+    return '<button type="button" class="secondary" data-pc-caderneta-veiculo="' + escapeHtmlDefault(vehicle.id) + '">' + escapeHtmlDefault(placa) + "</button>";
+  }
+
+  function textoCaderneta(partner, dados) {
+    const linhas = [
+      "Caderneta — " + (partner.nome || "RPP"),
+      "RPP: " + (partner.nome || "—"),
+      "Período: " + rotuloMesCaderneta(dados.mes),
+      "Saldo geral em aberto: " + dinheiroCaderneta(dados.saldoGeral),
+      "Total mensal: " + dinheiroCaderneta(dados.totalMensal),
+      "Em aberto no mês: " + dinheiroCaderneta(dados.abertoMes),
+      "Recebido no mês: " + dinheiroCaderneta(dados.recebidoMes),
+      "",
+      "Cobranças pendentes",
+    ];
+    if (!dados.pendentes.length) linhas.push("Nenhuma cobrança pendente neste mês.");
+    dados.pendentes.forEach(function (r) {
+      const v = dados.byId[String(r.vehicle_id)] || null;
+      linhas.push(
+        dataCaderneta(dataCobrancaCaderneta(r, v)) +
+          " · " +
+          ((v && v.placa) || "—") +
+          " · " +
+          dinheiroCaderneta(saldoCaderneta(r, dados.api)) +
+          " · " +
+          (dados.api ? dados.api.situacao(r) : "Em aberto")
+      );
+    });
+    linhas.push("", "Pagamentos realizados");
+    if (!dados.pagosMes.length) linhas.push("Nenhum pagamento neste mês.");
+    dados.pagosMes.forEach(function (p) {
+      const v = p.receivable ? dados.byId[String(p.receivable.vehicle_id)] : null;
+      linhas.push(dataCaderneta(p.data) + " · " + ((v && v.placa) || "—") + " · " + dinheiroCaderneta(p.valor));
+    });
+    return linhas.join("\n");
+  }
+
+  function renderCadernetaParceiro(partner, options) {
+    if (!seeFinanceNow(options)) return "";
+    const dados = montarCaderneta(partner, options);
+    _cadernetaTexto = textoCaderneta(partner, dados);
+    const nomes = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+    const mesNum = dados.mes.slice(5, 7);
+    const ano = dados.mes.slice(0, 4);
+    const pendentes = dados.pendentes
+      .map(function (r) {
+        const v = dados.byId[String(r.vehicle_id)] || null;
+        const modelo = v ? [v.marca, v.modelo].filter(Boolean).join(" ") : "";
+        const saldo = saldoCaderneta(r, dados.api);
+        return (
+          "<tr><td data-label=\"Data da saída\">" +
+          escapeHtmlDefault(dataCaderneta(dataCobrancaCaderneta(r, v))) +
+          "</td><td data-label=\"Placa\">" +
+          linhaVeiculoCaderneta(v) +
+          "</td><td data-label=\"Veículo\">" +
+          escapeHtmlDefault(modelo || "—") +
+          "</td><td data-label=\"Valor\">" +
+          escapeHtmlDefault(dinheiroCaderneta(faturadoCaderneta(r, dados.api))) +
+          "</td><td data-label=\"Saldo\">" +
+          escapeHtmlDefault(dinheiroCaderneta(saldo)) +
+          "</td><td data-label=\"Situação\">" +
+          escapeHtmlDefault(dados.api ? dados.api.situacao(r) : "Em aberto") +
+          "</td></tr>"
+        );
+      })
+      .join("");
+    const pagos = dados.pagosMes
+      .map(function (p) {
+        const v = p.receivable ? dados.byId[String(p.receivable.vehicle_id)] : null;
+        const modelo = v ? [v.marca, v.modelo].filter(Boolean).join(" ") : "";
+        return (
+          "<tr><td data-label=\"Data do pagamento\">" +
+          escapeHtmlDefault(dataCaderneta(p.data)) +
+          "</td><td data-label=\"Placa\">" +
+          linhaVeiculoCaderneta(v) +
+          "</td><td data-label=\"Veículo\">" +
+          escapeHtmlDefault(modelo || "—") +
+          "</td><td data-label=\"Valor\">" +
+          escapeHtmlDefault(dinheiroCaderneta(p.valor)) +
+          "</td></tr>"
+        );
+      })
+      .join("");
+    return (
+      '<section class="section-card" id="pcPageCaderneta">' +
+      "<h3 style=\"margin:0 0 8px\">Caderneta</h3>" +
+      '<p class="notice" style="margin:0 0 12px">RPP: ' +
+      escapeHtmlDefault(partner.nome || "—") +
+      ". Somente os registros financeiros deste RPP. A tela acompanha Contas a receber e o Caixa.</p>" +
+      '<div class="pc-caderneta-acoes">' +
+      '<button type="button" data-pc-caderneta="imprimir">Imprimir</button>' +
+      '<button type="button" class="secondary" data-pc-caderneta="compartilhar">Compartilhar</button>' +
+      "</div>" +
+      '<div class="pc-caderneta-nav">' +
+      '<button type="button" class="secondary" data-pc-caderneta-mes="-1" aria-label="Mês anterior">‹</button>' +
+      '<select data-pc-caderneta-mes-sel aria-label="Mês">' +
+      nomes
+        .map(function (nome, i) {
+          const valor = String(i + 1).padStart(2, "0");
+          return '<option value="' + valor + '"' + (valor === mesNum ? " selected" : "") + ">" + nome + "</option>";
+        })
+        .join("") +
+      "</select>" +
+      '<select data-pc-caderneta-ano aria-label="Ano">' +
+      dados.anos
+        .map(function (item) {
+          return '<option value="' + escapeHtmlDefault(item) + '"' + (item === ano ? " selected" : "") + ">" + escapeHtmlDefault(item) + "</option>";
+        })
+        .join("") +
+      "</select>" +
+      '<button type="button" class="secondary" data-pc-caderneta-mes="1" aria-label="Próximo mês">›</button>' +
+      "<strong>" +
+      escapeHtmlDefault(rotuloMesCaderneta(dados.mes)) +
+      "</strong></div>" +
+      '<div class="pc-caderneta-kpis">' +
+      '<div class="pc-caderneta-kpi"><span>Saldo geral em aberto</span><strong>' +
+      escapeHtmlDefault(dinheiroCaderneta(dados.saldoGeral)) +
+      "</strong></div>" +
+      '<div class="pc-caderneta-kpi"><span>Total mensal</span><strong>' +
+      escapeHtmlDefault(dinheiroCaderneta(dados.totalMensal)) +
+      "</strong></div>" +
+      '<div class="pc-caderneta-kpi"><span>Em aberto no mês</span><strong>' +
+      escapeHtmlDefault(dinheiroCaderneta(dados.abertoMes)) +
+      "</strong></div>" +
+      '<div class="pc-caderneta-kpi"><span>Recebido no mês</span><strong>' +
+      escapeHtmlDefault(dinheiroCaderneta(dados.recebidoMes)) +
+      "</strong></div></div>" +
+      "<h4 style=\"margin:16px 0 8px\">Cobranças pendentes</h4>" +
+      '<div class="table-wrap" style="overflow:auto"><table class="pc-caderneta-table"><thead><tr>' +
+      "<th>Data da saída</th><th>Placa</th><th>Veículo</th><th>Valor</th><th>Saldo</th><th>Situação</th>" +
+      "</tr></thead><tbody>" +
+      (pendentes || '<tr><td colspan="6">Nenhuma cobrança pendente neste mês.</td></tr>') +
+      "</tbody></table></div>" +
+      "<h4 style=\"margin:16px 0 8px\">Pagamentos realizados</h4>" +
+      '<div class="table-wrap" style="overflow:auto"><table class="pc-caderneta-table"><thead><tr>' +
+      "<th>Data do pagamento</th><th>Placa</th><th>Veículo</th><th>Valor</th>" +
+      "</tr></thead><tbody>" +
+      (pagos || '<tr><td colspan="4">Nenhum pagamento neste mês.</td></tr>') +
+      "</tbody></table></div></section>"
+    );
+  }
+
+  function redesenharPaginaParceiro() {
+    const partner = currentPagePartner();
+    if (!partner || !_pagePartnerId) return;
+    const mount = (_pageOptions && _pageOptions.mount) || document.getElementById("partnerCadastroRoot");
+    if (!mount) return;
+    const page = mount.querySelector("#pcPartnerPage");
+    if (!page) return;
+    page.innerHTML = renderPartnerPageHtml(partner, _pageOptions || {});
+  }
+
+  function imprimirCaderneta() {
+    document.body.classList.add("pc-print-caderneta");
+    const limpar = function () {
+      document.body.classList.remove("pc-print-caderneta");
+      global.removeEventListener("afterprint", limpar);
+    };
+    global.addEventListener("afterprint", limpar);
+    global.print();
+  }
+
+  function compartilharCaderneta() {
+    const texto = _cadernetaTexto || "";
+    if (!texto) return;
+    if (global.navigator && typeof global.navigator.share === "function") {
+      global.navigator.share({ title: "Caderneta", text: texto }).catch(function () {});
+      return;
+    }
+    if (global.navigator && global.navigator.clipboard && typeof global.navigator.clipboard.writeText === "function") {
+      global.navigator.clipboard.writeText(texto).then(
+        function () {
+          alert("Caderneta copiada. Você já pode compartilhar o texto.");
+        },
+        function () {
+          alert(texto);
+        }
+      );
+      return;
+    }
+    alert(texto);
+  }
+
   function renderPartnerPageHtml(partner, options) {
     options = options || {};
     const normFn = global.normalizePartnerRecord || (svc() && svc().normalizePartnerRecord);
@@ -2196,6 +2674,40 @@
         renderManagersKind("CARTEIRA", "Setor de Retomados — Gestores de Carteira", "+ Adicionar Gestor de Carteira", pageManagerOpts()) +
         "</section>"
       : "";
+    const mostraCaderneta = seeFinanceNow(options);
+    if (!mostraCaderneta) _pageTab = "dados";
+    if (_pageTab !== "caderneta") _pageTab = "dados";
+    const pageTabs = mostraCaderneta
+      ? '<div class="pc-page-tabs" role="tablist">' +
+        '<button type="button" class="pc-page-tab' +
+        (_pageTab === "dados" ? " active" : "") +
+        '" data-pc-page-tab="dados" role="tab">Dados cadastrais</button>' +
+        '<button type="button" class="pc-page-tab' +
+        (_pageTab === "caderneta" ? " active" : "") +
+        '" data-pc-page-tab="caderneta" role="tab">Caderneta</button>' +
+        "</div>"
+      : "";
+    const painelDados =
+      '<div class="pc-page-panel" data-pc-page-panel="dados"' +
+      (_pageTab === "dados" ? "" : ' hidden') +
+      ">" +
+      '<section class="section-card"><h3 style="margin:0 0 12px">Dados cadastrais</h3><div class="form-grid">' +
+      dados +
+      "</div></section>" +
+      renderSpecificFields(p) +
+      renderContactsBlock(p) +
+      renderDocsBlock(p) +
+      renderBankBlock(options.banking, seeFinanceNow(options)) +
+      renderReboqueBlocks(options) +
+      carteira +
+      '<section class="section-card" id="pcPageMgrCobranca">' +
+      renderManagersKind("COBRANCA", "Financeiro — Gestores de Cobrança", "+ Adicionar Gestor de Cobrança", pageManagerOpts()) +
+      "</section>" +
+      renderHistoryBlock(p, options) +
+      "</div>";
+    const painelCaderneta = mostraCaderneta
+      ? '<div class="pc-page-panel" data-pc-page-panel="caderneta"' + (_pageTab === "caderneta" ? "" : " hidden") + ">" + renderCadernetaParceiro(p, options) + "</div>"
+      : "";
     return (
       '<div class="pc-partner-page">' +
       '<div class="pc-page-head"><div><h2>' +
@@ -2212,19 +2724,9 @@
       '<button type="button" class="secondary" data-pc-page="voltar">Voltar</button>' +
       editBtn +
       "</div></div>" +
-      '<section class="section-card"><h3 style="margin:0 0 12px">Dados cadastrais</h3><div class="form-grid">' +
-      dados +
-      "</div></section>" +
-      renderSpecificFields(p) +
-      renderContactsBlock(p) +
-      renderDocsBlock(p) +
-      renderBankBlock(options.banking, seeFinanceNow(options)) +
-      renderReboqueBlocks(options) +
-      carteira +
-      '<section class="section-card" id="pcPageMgrCobranca">' +
-      renderManagersKind("COBRANCA", "Financeiro — Gestores de Cobrança", "+ Adicionar Gestor de Cobrança", pageManagerOpts()) +
-      "</section>" +
-      renderHistoryBlock(p, options) +
+      pageTabs +
+      painelDados +
+      painelCaderneta +
       "</div>"
     );
   }
@@ -2238,10 +2740,41 @@
         const backFn = _pageOptions && _pageOptions.onBack;
         _pagePartnerId = "";
         _pageHistSearch = "";
+        _pageTab = "dados";
+        _cadernetaMes = "";
         if (typeof backFn === "function") {
           _pageOptions = null;
           backFn();
         } else closePartnerPage();
+        return;
+      }
+      const aba = e.target.closest("[data-pc-page-tab]");
+      if (aba) {
+        _pageTab = aba.getAttribute("data-pc-page-tab") === "caderneta" ? "caderneta" : "dados";
+        redesenharPaginaParceiro();
+        return;
+      }
+      const mesPasso = e.target.closest("[data-pc-caderneta-mes]");
+      if (mesPasso) {
+        const atual = mesCadernetaAtual();
+        const partes = atual.split("-").map(Number);
+        const dt = new Date(partes[0], partes[1] - 1 + Number(mesPasso.getAttribute("data-pc-caderneta-mes") || 0), 1);
+        _cadernetaMes = dt.getFullYear() + "-" + String(dt.getMonth() + 1).padStart(2, "0");
+        _pageTab = "caderneta";
+        redesenharPaginaParceiro();
+        return;
+      }
+      const acaoCaderneta = e.target.closest("[data-pc-caderneta]");
+      if (acaoCaderneta) {
+        const acao = acaoCaderneta.getAttribute("data-pc-caderneta");
+        if (acao === "imprimir") imprimirCaderneta();
+        if (acao === "compartilhar") compartilharCaderneta();
+        return;
+      }
+      const veiculoCaderneta = e.target.closest("[data-pc-caderneta-veiculo]");
+      if (veiculoCaderneta) {
+        const id = veiculoCaderneta.getAttribute("data-pc-caderneta-veiculo");
+        if (typeof global.openVehicleFromFinance === "function") global.openVehicleFromFinance(id);
         return;
       }
       const edit = e.target.closest("[data-pc-page='editar']");
@@ -2301,6 +2834,19 @@
       }
       if (e.target && e.target.getAttribute("data-pc-mgr-search")) refreshManagerPanels();
     });
+    host.addEventListener("change", function (e) {
+      const alvo = e.target;
+      const mesSel = !!(alvo && alvo.hasAttribute("data-pc-caderneta-mes-sel"));
+      const anoSel = !!(alvo && alvo.hasAttribute("data-pc-caderneta-ano"));
+      if (!mesSel && !anoSel) return;
+      const atual = mesCadernetaAtual();
+      const mes = mesSel ? alvo.value : atual.slice(5, 7);
+      const ano = anoSel ? alvo.value : atual.slice(0, 4);
+      if (!/^\d{2}$/.test(mes) || !/^\d{4}$/.test(ano)) return;
+      _cadernetaMes = ano + "-" + mes;
+      _pageTab = "caderneta";
+      redesenharPaginaParceiro();
+    });
   }
 
   function currentPagePartner() {
@@ -2321,6 +2867,8 @@
     _pagePartnerId = "";
     _pageOptions = null;
     _pageHistSearch = "";
+    _pageTab = "dados";
+    _cadernetaMes = "";
     const page = document.getElementById("pcPartnerPage");
     if (page && page.parentElement && page.parentElement.id === "partnerCadastroRoot") page.remove();
     const root = document.getElementById("partnerCadastroRoot");
@@ -2336,9 +2884,16 @@
     if (!p || !p.id) return;
     options = options || {};
     options.partner = p;
+    const mesmo = String(_pagePartnerId || "") === String(p.id);
+    if (!mesmo) {
+      _pageHistSearch = "";
+      _cadernetaMes = "";
+      _pageTab = options.tab === "caderneta" ? "caderneta" : "dados";
+    } else if (options.tab === "caderneta" || options.tab === "dados") {
+      _pageTab = options.tab;
+    }
     _pagePartnerId = p.id;
     _pageOptions = options;
-    _pageHistSearch = "";
     editingPartnerId = p.id;
     const mount = options.mount || document.getElementById("partnerCadastroRoot");
     if (!mount) return;
@@ -2400,6 +2955,8 @@
       _pagePartnerId = "";
       _pageOptions = null;
       _pageHistSearch = "";
+      _pageTab = "dados";
+      _cadernetaMes = "";
     }
     _category = next;
     _filters.tipo = "";
@@ -2440,6 +2997,10 @@
   }
 
   global.openPartnerDetailPage = openPartnerPage;
+  global.partnersCadastroRefreshPagina = function () {
+    if (!_pagePartnerId) return;
+    redesenharPaginaParceiro();
+  };
   global.partnersCadastroRender = partnersCadastroRender;
   global.partnersCadastroOpenCreate = partnersCadastroOpenCreate;
   global.partnersCadastroSetCategory = partnersCadastroSetCategory;

@@ -14,7 +14,6 @@
     ["receber", "Contas a receber"],
     ["pagar", "Contas a pagar"],
     ["caixa", "Caixa"],
-    ["caderneta", "Caderneta"],
     ["conciliacao", "Conciliação bancária"],
     ["relatorios", "Relatórios"],
     ["config", "Configurações financeiras"],

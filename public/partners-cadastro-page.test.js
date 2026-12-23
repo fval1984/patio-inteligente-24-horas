@@ -73,6 +73,7 @@ global.__ampliState = {
   ],
 };
 
+require("./caderneta-situacao.js");
 require("./partners-cadastro-service.js");
 require("./partner-managers-service.js");
 require("./partners-cadastro-ui.js");
@@ -119,6 +120,8 @@ assert.ok(finHtml.indexOf("ABC1D23") >= 0, "veículo próprio");
 assert.ok(finHtml.indexOf(otherPlate) < 0, "não mistura outra financeira");
 assert.ok(finHtml.indexOf("Alteração cadastral") >= 0, "histórico cadastral");
 assert.ok(finHtml.indexOf("Faturamento") >= 0, "faturamento");
+assert.ok(finHtml.indexOf('data-pc-page-tab="dados"') >= 0, "aba dados cadastrais");
+assert.ok(finHtml.indexOf('data-pc-page-tab="caderneta"') >= 0, "aba caderneta no registro");
 
 const leiHtml = htmlOf({ id: "lei-1", nome: "Leiloeiro Alfa", tipo: "LEILOEIRO", cpf: "123", status: "ATIVO" });
 assert.ok(leiHtml.indexOf("Leiloeiro Alfa") >= 0, "leiloeiro");
@@ -168,11 +171,42 @@ assert.ok(autHtml.indexOf("Motoristas") < 0, "autônomo não lista motoristas de
 assert.ok(autHtml.indexOf("DEF2E34") >= 0, "remoção do autônomo");
 assert.ok(autHtml.indexOf("Marina") < 0, "não mistura responsável da empresa");
 
+const cadState = {
+  partners: [
+    { id: "loc-1", nome: "Localizador Sul", tipo: "LOCALIZADOR", status: "ATIVO" },
+    { id: "loc-2", nome: "Outro RPP", tipo: "LOCALIZADOR", status: "ATIVO" },
+  ],
+  vehicles: [
+    { id: "vc1", localizador_id: "loc-1", placa: "CAD1A11", marca: "Fiat", modelo: "Mobi", status: "REMOVIDO", data_saida: "2026-12-10" },
+    { id: "vc2", localizador_id: "loc-2", placa: "OUT2B22", marca: "VW", modelo: "Gol", status: "REMOVIDO", data_saida: "2026-12-11" },
+    { id: "vc3", localizador_id: "loc-1", placa: "CAD3C33", marca: "Ford", modelo: "Ka", status: "REMOVIDO", data_saida: "2026-11-02" },
+  ],
+  receivables: [
+    { id: "rc1", vehicle_id: "vc1", status: "EM_ABERTO", valor: 150, valor_recebido: 0 },
+    { id: "rc2", vehicle_id: "vc2", status: "EM_ABERTO", valor: 90, valor_recebido: 0 },
+    { id: "rc3", vehicle_id: "vc3", status: "PAGO", valor: 70, valor_recebido: 70 },
+  ],
+  cash: [
+    { id: "cx1", conta_id: "rc3", tipo_conta: "ENTRADA", valor: 70, data_movimento: "2026-12-15", descricao: "Recebimento" },
+  ],
+};
+const cadHtml = htmlOf(cadState.partners[0], { tab: "caderneta", state: cadState });
+assert.ok(cadHtml.indexOf("Saldo geral em aberto") >= 0, "saldo geral");
+assert.ok(cadHtml.indexOf("Total mensal") >= 0, "total mensal");
+assert.ok(cadHtml.indexOf("CAD1A11") >= 0, "cobrança do próprio RPP");
+assert.ok(cadHtml.indexOf("OUT2B22") < 0, "não mistura outro RPP");
+assert.ok(cadHtml.indexOf("Cobranças pendentes") >= 0, "pendentes");
+assert.ok(cadHtml.indexOf("Pagamentos realizados") >= 0, "pagamentos");
+assert.ok(cadHtml.indexOf("CAD3C33") >= 0, "pagamento do caixa no mês");
+assert.ok(cadHtml.indexOf("Imprimir") >= 0 && cadHtml.indexOf("Compartilhar") >= 0, "imprimir e compartilhar");
+assert.ok(cadHtml.indexOf("R$") >= 0 || cadHtml.indexOf("150") >= 0, "valores");
+
 global.isVisualizador = true;
 const locked = htmlOf(fin);
 assert.ok(locked.indexOf("data-pc-page=\"editar\"") < 0, "visualizador não edita");
 assert.ok(locked.indexOf("Adicionar Gestor") < 0, "visualizador não adiciona gestor");
 assert.ok(locked.indexOf("Faturamento") < 0, "visualizador não vê faturamento");
 assert.ok(locked.indexOf("ABC1D23") >= 0, "visualizador ainda consulta o veículo");
+assert.ok(locked.indexOf('data-pc-page-tab="caderneta"') < 0, "visualizador não vê a caderneta");
 
 console.log("partners-cadastro-page.test.js ok");

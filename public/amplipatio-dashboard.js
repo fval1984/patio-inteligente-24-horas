@@ -556,12 +556,6 @@
       return;
     }
     if (view === "financeiro") {
-      if (sub === "entradas" || sub === "receber") {
-        if (typeof global.openPartnerSubview === "function") {
-          global.openPartnerSubview("cadernetas");
-          return;
-        }
-      }
       if (typeof global.openFinanceSubview === "function") {
         global.openFinanceSubview(sub || "caixa");
         return;
@@ -935,9 +929,9 @@
             : `<h3 style="margin-top:22px">Gestão financeira</h3>
         <div class="cob-kpis ag-dash-kpis-5" role="group" aria-label="Indicadores financeiros">
           ${cobKpi("financeiro:aguardando", "A faturar", b.fmt(b.aFaturar), "", "billing")}
-          ${cobKpi("parceiros:cadernetas", "A receber", b.fmt(b.aReceberVal), "", "recv")}
+          ${cobKpi("financeiro:receber", "A receber", b.fmt(b.aReceberVal), "", "recv")}
           ${cobKpi("financeiro:caixa", "Recebido no mês", b.fmt(b.recebidoMes), "", "recv")}
-          ${cobKpi("parceiros:cadernetas", "Cobranças vencidas", b.fmt(b.vencidoVal), "is-late", "late")}
+          ${cobKpi("financeiro:receber", "Cobranças vencidas", b.fmt(b.vencidoVal), "is-late", "late")}
           ${cobKpi("financeiro:pix", "PIX a conciliar", b.pixPend, "", "billing")}
         </div>
         <article class="cob-card">
