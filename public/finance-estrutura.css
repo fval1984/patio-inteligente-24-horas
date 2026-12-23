@@ -258,6 +258,41 @@
   .fin-est-head {
     flex-direction: column;
   }
+  .fin-est-fluxo,
+  .fin-est-fluxo tbody,
+  .fin-est-fluxo tr,
+  .fin-est-fluxo td {
+    display: block;
+    width: 100%;
+  }
+  .fin-est-fluxo thead {
+    display: none;
+  }
+  .fin-est-fluxo tr {
+    border: 1px solid #e4eaee;
+    border-radius: 10px;
+    margin-bottom: 8px;
+    padding: 8px;
+  }
+  .fin-est-fluxo td {
+    white-space: normal;
+    border-bottom: 0;
+    padding: 4px 2px;
+  }
+  .fin-est-fluxo td:nth-child(1)::before,
+  .fin-est-fluxo td:nth-child(2)::before,
+  .fin-est-fluxo td:nth-child(3)::before,
+  .fin-est-fluxo td:nth-child(4)::before {
+    display: block;
+    color: #5c6770;
+    font-size: 0.75rem;
+  }
+  .fin-est-fluxo-receber td:nth-child(1)::before { content: "Data da saída"; }
+  .fin-est-fluxo-caixa td:nth-child(1)::before { content: "Data do pagamento"; }
+  .fin-est-fluxo td:nth-child(2)::before { content: "RPP"; }
+  .fin-est-fluxo td:nth-child(3)::before { content: "Veículo"; }
+  .fin-est-fluxo td:nth-child(4)::before { content: "Valor"; }
+  .fin-est-fluxo td.fin-est-vazio::before { content: none; }
 }
 
 @media print {
