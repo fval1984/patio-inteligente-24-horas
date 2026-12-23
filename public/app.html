@@ -5614,6 +5614,8 @@
       .patio-ops-card--occupancy::before { background: linear-gradient(90deg, #22d3ee, #06b6d4); }
       .patio-ops-card--stay::before { background: linear-gradient(90deg, #fbbf24, #f59e0b); }
       .patio-ops-card--vehicle::before { background: linear-gradient(90deg, #f472b6, #ec4899); }
+      .patio-ops-card--receita::before { background: linear-gradient(90deg, #34d399, #10b981); }
+      .patio-ops-card--receita strong { font-variant-numeric: tabular-nums; }
       .patio-ops-card-top {
         display: flex;
         align-items: flex-start;
@@ -8074,16 +8076,6 @@
               <span class="ag-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg></span>
               <span class="dashboard-system-btn__title">Dashboard</span>
             </button>
-            <div class="ag-nav-group" data-nav-module="remocao">
-              <button type="button" class="dashboard-system-btn" id="dashboardOpenRemocao" aria-expanded="false" aria-controls="agNavRemocaoSub">
-                <span class="ag-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>
-                <span class="dashboard-system-btn__title">Remoção</span>
-              </button>
-              <div class="ag-nav-sub" id="agNavRemocaoSub">
-                <button type="button" class="ag-nav-subbtn" id="dashboardRemocaoServicos" data-ag-go="remocao:servicos">Serviços de remoção</button>
-                <button type="button" class="ag-nav-subbtn" id="dashboardRemocaoGerador" data-ag-go="remocao:gerador">Gerador de texto</button>
-              </div>
-            </div>
             <div class="ag-nav-group" data-nav-module="patio">
               <button type="button" class="dashboard-system-btn" id="dashboardOpenPatio" aria-expanded="false" aria-controls="agNavPatioSub">
                 <span class="ag-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 4l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span>
@@ -8111,6 +8103,16 @@
                 <button type="button" class="ag-nav-subbtn" data-ag-go="fin:config">Configurações financeiras</button>
               </div>
             </div>
+            <div class="ag-nav-group" data-nav-module="remocao">
+              <button type="button" class="dashboard-system-btn" id="dashboardOpenRemocao" aria-expanded="false" aria-controls="agNavRemocaoSub">
+                <span class="ag-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>
+                <span class="dashboard-system-btn__title">Remoção</span>
+              </button>
+              <div class="ag-nav-sub" id="agNavRemocaoSub">
+                <button type="button" class="ag-nav-subbtn" id="dashboardRemocaoServicos" data-ag-go="remocao:servicos">Serviços de remoção</button>
+                <button type="button" class="ag-nav-subbtn" id="dashboardRemocaoGerador" data-ag-go="remocao:gerador">Gerador de texto</button>
+              </div>
+            </div>
             <div class="ag-nav-group" data-nav-module="parceiros">
               <button type="button" class="dashboard-system-btn" id="dashboardOpenParceiros" aria-expanded="false" aria-controls="agNavParceirosSub">
                 <span class="ag-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"/><circle cx="9.5" cy="7" r="3"/><path d="M20 8v6"/><path d="M17 11h6"/></svg></span>
@@ -8129,7 +8131,7 @@
             <div class="ag-nav-group" data-nav-module="lista">
               <button type="button" class="dashboard-system-btn" id="dashboardOpenLista" aria-expanded="false" aria-controls="agNavListaSub">
                 <span class="ag-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg></span>
-                <span class="dashboard-system-btn__title">Lista</span>
+                <span class="dashboard-system-btn__title">Listas</span>
               </button>
               <div class="ag-nav-sub" id="agNavListaSub">
                 <button type="button" class="ag-nav-subbtn" data-ag-go="lista:vnp">VNP</button>
@@ -8286,7 +8288,7 @@
         <div id="viewLista" class="panel hidden lista-module-shell">
           <div class="toolbar">
             <div>
-              <h2 style="margin: 0">Lista</h2>
+              <h2 style="margin: 0">Listas</h2>
             </div>
             <div class="actions lista-toolbar-actions">
               <button class="secondary close-view" type="button" data-close-stack="true" aria-label="Fechar">X</button>
@@ -8478,6 +8480,11 @@
                   <strong id="patioOpsLivres">120</strong>
                   <small>Capacidade de 120</small>
                 </button>
+                <article class="patio-ops-card patio-ops-card--receita" id="patioOpsReceitaCard">
+                  <span class="patio-ops-card-top"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20"/><path d="M17 6H9.5a3.5 3.5 0 0 0 0 7H14a3.5 3.5 0 0 1 0 7H6"/></svg><span>Receita Diária do Pátio</span></span>
+                  <strong id="patioOpsReceita">R$ 0,00</strong>
+                  <small>Soma das diárias dos veículos VNP. Receita potencial, não o valor recebido.</small>
+                </article>
               </div>
               <section class="patio-ops-ocupacao" aria-label="Ocupação do pátio">
                 <div class="patio-ops-ocupacao-head">
@@ -11404,8 +11411,7 @@
           <strong>Menu</strong>
           <button type="button" id="appHeaderMenuClose" class="secondary">Fechar</button>
         </div>
-        <button type="button" class="header-menu-top" data-view="dashboard">AMPLIGUARD</button>
-        <button type="button" class="header-menu-top" id="headerOpenRemocao" data-view="remocao">Remoção</button>
+        <button type="button" class="header-menu-top" data-view="dashboard">Dashboard</button>
 
         <details class="header-menu-details" id="headerDetailsPatio">
           <summary>Gestão de pátio</summary>
@@ -11435,6 +11441,8 @@
           </div>
         </details>
 
+        <button type="button" class="header-menu-top" id="headerOpenRemocao" data-view="remocao">Remoção</button>
+
         <details class="header-menu-details" id="headerDetailsParceiros">
           <summary>Parceiros</summary>
           <div class="header-menu-nested">
@@ -11448,7 +11456,7 @@
         </details>
 
         <details class="header-menu-details" id="headerDetailsLista">
-          <summary>Lista</summary>
+          <summary>Listas</summary>
           <div class="header-menu-nested">
             <button type="button" data-lista-subview="vnp">VNP</button>
             <button type="button" data-lista-subview="vrp">VRP</button>
@@ -23328,6 +23336,13 @@
         set("patioOpsVsc", String(noPatio.filter((v) => patioStageOfVehicle(v) === "vsc").length));
         set("patioOpsLonga", String(noPatio.filter((v) => calcDays(v) > 30).length));
         set("patioOpsLivres", String(livres));
+        const receitaCard = document.getElementById("patioOpsReceitaCard");
+        const ocultarReceita = !!(typeof isGestorPista !== "undefined" && isGestorPista) || !!(typeof isVisualizador !== "undefined" && isVisualizador);
+        if (receitaCard) receitaCard.hidden = ocultarReceita;
+        if (!ocultarReceita) {
+          const receita = noPatio.reduce((soma, v) => soma + (Number(v.valor_diaria) > 0 ? Number(v.valor_diaria) : 0), 0);
+          set("patioOpsReceita", typeof formatCurrency === "function" ? formatCurrency(receita) : receita.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
+        }
         set("patioOpsVrpMeta", patioOpsPeriodoRotulo());
         set("patioOpsPct", `${pct}%`);
         set("patioOpsOcupacaoMeta", `${ocupadas} ocupadas · ${livres} disponíveis · capacidade ${PATIO_OPS_CAPACIDADE}`);
