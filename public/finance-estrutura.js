@@ -18,6 +18,7 @@
     cliente: "",
     selecionados: new Set(),
     relatorio: "fluxo_realizado",
+    caixaMes: "",
     extra: { contas: [], centros: [], categorias: [], historico: [], conciliacao: [] },
     pronto: false,
   };
@@ -75,6 +76,47 @@
     const metaNome = core.textoLimpo(r.cobranca_destinatario_nome || "");
     const resp = core.textoLimpo(r.responsavel_pagamento || "");
     return metaNome || resp || "Sem responsável";
+  }
+
+  function rppDe(r, vehicle) {
+    const doVeiculo = String((vehicle && vehicle.responsavel_financeiro_nome) || "").trim();
+    if (doVeiculo) return doVeiculo;
+    return clienteDe(r || {});
+  }
+
+  function veiculoRotulo(vehicle) {
+    if (!vehicle) return "—";
+    const modelo = [vehicle.marca, vehicle.modelo].filter(Boolean).join(" ");
+    const placa = vehicle.placa || "—";
+    return `${modelo || "Veículo"} · ${placa}`;
+  }
+
+  function ehAdministrador() {
+    const st = state();
+    return !!(st.user && st.user.id && !st.patioOwnerUserId);
+  }
+
+  function mesCaixa() {
+    if (!ui.caixaMes) ui.caixaMes = core.hojeLocal().slice(0, 7);
+    return ui.caixaMes;
+  }
+
+  function mudarMes(delta) {
+    const [y, m] = mesCaixa().split("-").map(Number);
+    const dt = new Date(y, m - 1 + delta, 1);
+    ui.caixaMes = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
+  }
+
+  function rotuloMes(ym) {
+    const nomes = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+    const [y, m] = String(ym).split("-");
+    return `${nomes[Number(m) - 1] || ym} de ${y}`;
+  }
+
+  function recebimentoDe(mov) {
+    const rec = receivables().find((r) => String(r.id) === String(mov.conta_id)) || null;
+    const vehicle = rec ? veiculoDe(rec.vehicle_id) : null;
+    return { rec, vehicle };
   }
 
   function descricaoReceber(r) {
@@ -294,65 +336,38 @@
 
   function listaReceber() {
     const api = sit();
-    const q = ui.busca.trim().toLowerCase();
     return receivables()
-      .filter((r) => {
-        const situacao = core.situacaoReceber(r, api);
-        if (ui.situacao !== "todos" && situacao !== ui.situacao) return false;
-        if (!q) return true;
-        const v = veiculoDe(r.vehicle_id);
-        const blob = `${clienteDe(r)} ${v && v.placa ? v.placa : ""} ${descricaoReceber(r)}`.toLowerCase();
-        return blob.includes(q);
-      })
-      .sort((a, b) => String(vencimentoReceber(a)).localeCompare(String(vencimentoReceber(b))));
+      .filter((r) => !r.cancelado && api && api.saldo(r) > 0.009)
+      .sort((a, b) => String(rppDe(a, veiculoDe(a.vehicle_id))).localeCompare(String(rppDe(b, veiculoDe(b.vehicle_id))), "pt-BR"));
   }
 
   function renderReceber() {
     const api = sit();
     const rows = listaReceber();
-    return `<div class="fin-est-toolbar">
-        <input type="search" data-est-busca placeholder="Cliente, placa ou descrição" value="${esc(ui.busca)}">
-        <select data-est-situacao>
-          ${["todos", "A vencer", "Vencido", "Parcialmente pago", "Recebido", "Cancelado"]
-            .map((s) => `<option value="${esc(s)}" ${ui.situacao === s ? "selected" : ""}>${s === "todos" ? "Todas as situações" : s}</option>`)
-            .join("")}
-        </select>
-        <button type="button" data-est-acao="nova-receita">Lançar receita</button>
-      </div>
+    const total = rows.reduce((s, r) => core.round(s + api.saldo(r)), 0);
+    return `<div class="fin-est-note">Total a receber: <strong>${esc(core.money(total))}</strong></div>
       <div class="fin-est-table-wrap"><table class="fin-est-table"><thead><tr>
-        <th>Cliente</th><th>Placa</th><th>Descrição</th><th>Lançamento</th><th>Vencimento</th><th>Original</th><th>Recebido</th><th>Saldo</th><th>Situação</th><th>Ações</th>
+        <th>RPP</th><th>Veículo</th><th>Valor</th><th>Ações</th>
       </tr></thead><tbody>
       ${
         rows
           .map((r) => {
             const v = veiculoDe(r.vehicle_id);
-            const original = api ? api.valorFaturado(r) : Number(r.valor || 0);
-            const recebido = api ? api.valorRecebido(r) : 0;
-            const saldo = api ? api.saldo(r) : 0;
-            const situacao = core.situacaoReceber(r, api);
+            const saldo = api.saldo(r);
+            const link = v ? ` data-est-ficha="${esc(v.id)}"` : "";
             return `<tr>
-              <td>${esc(clienteDe(r))}</td>
-              <td>${esc((v && v.placa) || "—")}</td>
-              <td>${esc(descricaoReceber(r))}</td>
-              <td>${esc(core.dataBr(lancamentoReceber(r)))}</td>
-              <td>${esc(core.dataBr(vencimentoReceber(r)))}</td>
-              <td>${esc(core.money(original))}</td>
-              <td>${esc(core.money(recebido))}</td>
+              <td><button type="button" class="fin-est-link"${link}>${esc(rppDe(r, v))}</button></td>
+              <td><button type="button" class="fin-est-link"${link}>${esc(veiculoRotulo(v))}</button></td>
               <td>${esc(core.money(saldo))}</td>
-              <td>${pill(situacao)}</td>
               <td class="fin-est-actions">
-                ${saldo > 0.009 && !r.cancelado ? `<button type="button" data-est-receber="${esc(r.id)}" data-parcial="0">Receber</button>
-                <button type="button" data-est-receber="${esc(r.id)}" data-parcial="1">Parcial</button>` : ""}
-                <button type="button" data-est-editar="${esc(r.id)}">Editar</button>
-                <button type="button" data-est-vencer="${esc(r.id)}">Vencimento</button>
-                <button type="button" data-est-emitir="${esc(r.id)}">Emitir</button>
-                ${r.vehicle_id ? `<button type="button" data-est-veiculo="${esc(r.vehicle_id)}">Veículo</button>` : ""}
-                <button type="button" data-est-hist="receivable" data-est-id="${esc(r.id)}">Histórico</button>
-                ${!r.cancelado && situacao !== "Recebido" ? `<button type="button" data-est-cancelar="${esc(r.id)}">Cancelar</button>` : ""}
+                <button type="button" data-fluxo-editar="${esc(r.id)}">Editar</button>
+                ${v ? `<button type="button" data-fluxo-voltar-retirada="${esc(r.id)}">Voltar</button>` : ""}
+                <button type="button" data-fluxo-apagar-cobranca="${esc(r.id)}">Apagar</button>
+                <button type="button" data-fluxo-pago="${esc(r.id)}">Pago</button>
               </td>
             </tr>`;
           })
-          .join("") || `<tr><td colspan="10">Nenhuma cobrança encontrada.</td></tr>`
+          .join("") || `<tr><td colspan="4">Nenhuma cobrança em aberto.</td></tr>`
       }
       </tbody></table></div>`;
   }
@@ -398,53 +413,55 @@
       </tbody></table></div>`;
   }
 
-  function renderCaixa() {
-    const p = faixa();
-    const conta = ui.contaId || (contasAtivas()[0] && contasAtivas()[0].id) || "__sem__";
-    const resumo = core.resumoCaixa(cash(), conta, p);
-    const semConta = core.resumoCaixa(cash(), "__sem__", p);
-    const linhas = cash()
-      .filter((m) => {
-        if (conta === "__sem__") return !m.conta_financeira_id;
-        return String(m.conta_financeira_id || "") === String(conta);
-      })
-      .filter((m) => !p || core.dentro(m.data_movimento, p) || !core.ymd(m.data_movimento))
+  function linhasCaixa() {
+    const mes = mesCaixa();
+    return cash()
+      .filter((m) => core.movimentoRealizado(m) && core.ehEntrada(m) && !core.ehTransferencia(m) && !m.estorno_de && !m.estornado)
+      .filter((m) => core.ymd(m.data_movimento).slice(0, 7) === mes)
       .sort((a, b) => String(b.data_movimento).localeCompare(String(a.data_movimento)));
-    return `${filtrosPeriodo()}
-      <div class="fin-est-toolbar">
-        <select data-est-conta>
-          ${contasAtivas().map((c) => `<option value="${esc(c.id)}" ${String(conta) === String(c.id) ? "selected" : ""}>${esc(c.nome)}</option>`).join("")}
-          <option value="__sem__" ${conta === "__sem__" ? "selected" : ""}>Movimentações anteriores sem conta</option>
-        </select>
-        <button type="button" data-est-acao="transferir">Transferir entre contas</button>
+  }
+
+  function renderCaixa() {
+    const mes = mesCaixa();
+    const linhas = linhasCaixa();
+    const total = linhas.reduce((s, m) => core.round(s + Number(m.valor || 0)), 0);
+    const anoAtual = Number(core.hojeLocal().slice(0, 4));
+    const anos = [];
+    for (let ano = anoAtual - 5; ano <= anoAtual + 1; ano += 1) anos.push(String(ano));
+    cash().forEach((m) => {
+      const ano = core.ymd(m.data_movimento).slice(0, 4);
+      if (ano && !anos.includes(ano)) anos.push(ano);
+    });
+    if (!anos.includes(mes.slice(0, 4))) anos.push(mes.slice(0, 4));
+    anos.sort();
+    return `<div class="fin-est-toolbar">
+        <button type="button" data-fluxo-mes="-1">Mês anterior</button>
+        <strong>${esc(rotuloMes(mes))}</strong>
+        <button type="button" data-fluxo-mes="1">Próximo mês</button>
+        <select data-fluxo-ano>${anos.map((ano) => `<option value="${esc(ano)}" ${ano === mes.slice(0, 4) ? "selected" : ""}>${esc(ano)}</option>`).join("")}</select>
       </div>
-      <div class="fin-est-note">Movimentações anteriores permanecem no saldo geral. Elas só entram nesta conta depois de serem classificadas. Valores ainda não recebidos e despesas ainda não pagas não aparecem aqui.</div>
-      <div class="fin-est-kpis">
-        <div class="fin-est-kpi"><span>Saldo anterior</span><strong>${esc(core.money(resumo.anterior))}</strong></div>
-        <div class="fin-est-kpi is-in"><span>Entradas</span><strong>${esc(core.money(resumo.entradas))}</strong></div>
-        <div class="fin-est-kpi is-out"><span>Saídas</span><strong>${esc(core.money(resumo.saidas))}</strong></div>
-        <div class="fin-est-kpi"><span>Saldo atual</span><strong>${esc(core.money(resumo.atual))}</strong></div>
-      </div>
-      ${conta !== "__sem__" ? `<p class="fin-est-note">Saldo das movimentações ainda sem conta, no mesmo período: ${esc(core.money(semConta.atual))}.</p>` : ""}
+      <div class="fin-est-note">Total recebido no mês: <strong>${esc(core.money(total))}</strong></div>
       <div class="fin-est-table-wrap"><table class="fin-est-table"><thead><tr>
-        <th>Data</th><th>Descrição</th><th>Tipo</th><th>Valor</th><th>Origem</th><th>Situação</th><th></th>
+        <th>Data</th><th>RPP</th><th>Veículo</th><th>Valor</th><th>Ações</th>
       </tr></thead><tbody>
       ${
         linhas
           .map((m) => {
-            const entrada = core.ehEntrada(m);
-            const origem = m.transferencia_id ? "Transferência" : m.estorno_de ? "Estorno" : m.conta_id ? "Lançamento vinculado" : "Sem vínculo";
+            const info = recebimentoDe(m);
+            const link = info.vehicle ? ` data-est-ficha="${esc(info.vehicle.id)}"` : "";
             return `<tr>
               <td>${esc(core.dataBr(m.data_movimento))}</td>
-              <td>${esc(core.textoLimpo(m.descricao) || "—")}</td>
-              <td>${entrada ? "Entrada" : "Saída"}</td>
+              <td><button type="button" class="fin-est-link"${link}>${esc(rppDe(info.rec, info.vehicle))}</button></td>
+              <td><button type="button" class="fin-est-link"${link}>${esc(veiculoRotulo(info.vehicle))}</button></td>
               <td>${esc(core.money(m.valor))}</td>
-              <td>${esc(origem)}</td>
-              <td>${m.estornado ? "Estornado" : core.movimentoRealizado(m) ? "Realizado" : "Fora do saldo"}</td>
-              <td>${core.movimentoRealizado(m) && !m.estornado && !m.estorno_de ? `<button type="button" data-est-estorno="${esc(m.id)}">Estornar</button>` : ""}</td>
+              <td class="fin-est-actions">
+                <button type="button" data-fluxo-editar-receb="${esc(m.id)}">Editar</button>
+                <button type="button" data-fluxo-voltar-pago="${esc(m.id)}">Voltar</button>
+                ${ehAdministrador() && info.vehicle ? `<button type="button" data-fluxo-apagar-veiculo="${esc(info.vehicle.id)}">Apagar</button>` : ""}
+              </td>
             </tr>`;
           })
-          .join("") || `<tr><td colspan="7">Nenhuma movimentação realizada nesta conta.</td></tr>`
+          .join("") || `<tr><td colspan="5">Nenhum recebimento neste mês.</td></tr>`
       }
       </tbody></table></div>`;
   }
@@ -853,6 +870,21 @@
           }
         }
         await historico("payable", null, "despesa", { tipo, valor: total });
+      } else if (acao === "editar-cobranca") {
+        await rpc("finance_editar_cobranca", {
+          p_user_id: userId,
+          p_receivable_id: form.id.value,
+          p_rpp: form.rpp.value,
+          p_valor: Number(form.valor.value),
+        });
+      } else if (acao === "editar-recebimento") {
+        await rpc("finance_editar_recebimento", {
+          p_user_id: userId,
+          p_movimento_id: form.id.value,
+          p_data: form.data.value,
+          p_valor: Number(form.valor.value),
+          p_rpp: form.rpp.value,
+        });
       } else if (acao === "editar") {
         const patch = { descricao_servico: form.descricao.value };
         if (form.valor && !form.valor.disabled) patch.valor = Number(form.valor.value);
@@ -969,6 +1001,125 @@
     if (!t) return;
     if (t.matches("[data-est-fechar]")) {
       fecharDialog();
+      return;
+    }
+    if (t.dataset.estFicha) {
+      if (typeof window.openVehicleFromFinance === "function") window.openVehicleFromFinance(t.dataset.estFicha);
+      else if (typeof window.openFicha === "function") {
+        const v = veiculoDe(t.dataset.estFicha);
+        if (v) window.openFicha(v);
+      }
+      return;
+    }
+    if (t.dataset.fluxoEditar) {
+      const item = receivables().find((r) => String(r.id) === t.dataset.fluxoEditar);
+      if (!item) return;
+      const v = veiculoDe(item.vehicle_id);
+      dialogPadrao(
+        "Editar cobrança",
+        `<input type="hidden" name="id" value="${esc(item.id)}">
+         <label>RPP</label><input name="rpp" value="${esc(rppDe(item, v))}" required>
+         <label>Valor</label><input name="valor" type="number" min="0.01" step="0.01" value="${sit() ? sit().valorFaturado(item) : item.valor}" required>`,
+        "editar-cobranca"
+      );
+      return;
+    }
+    if (t.dataset.fluxoVoltarRetirada) {
+      if (!confirm("Desfazer a retirada e devolver o veículo ao pátio?")) return;
+      try {
+        await rpc("finance_voltar_retirada", { p_user_id: uid(), p_receivable_id: t.dataset.fluxoVoltarRetirada });
+        await recarregar();
+      } catch (err) {
+        alert(err.message);
+      }
+      return;
+    }
+    if (t.dataset.fluxoApagarCobranca) {
+      if (!confirm("Apagar esta cobrança? Esta ação não pode ser desfeita.")) return;
+      try {
+        await rpc("finance_apagar_cobranca", { p_user_id: uid(), p_receivable_id: t.dataset.fluxoApagarCobranca });
+        await recarregar();
+      } catch (err) {
+        alert(err.message);
+      }
+      return;
+    }
+    if (t.dataset.fluxoPago) {
+      const item = receivables().find((r) => String(r.id) === t.dataset.fluxoPago);
+      if (!item || !sit()) return;
+      const saldo = sit().saldo(item);
+      if (!confirm(`Confirmar o pagamento de ${core.money(saldo)} e enviar o registro para o Caixa?`)) return;
+      try {
+        await rpc("finance_registrar_recebimento", {
+          p_user_id: uid(),
+          p_receivable_id: item.id,
+          p_valor: saldo,
+          p_data: core.hojeLocal(),
+          p_conta_financeira_id: ui.contaId || null,
+          p_chave: chave(),
+          p_descricao: "Recebimento · " + rppDe(item, veiculoDe(item.vehicle_id)),
+        });
+        await recarregar();
+      } catch (err) {
+        alert(err.message);
+      }
+      return;
+    }
+    if (t.dataset.fluxoMes) {
+      mudarMes(Number(t.dataset.fluxoMes));
+      render();
+      return;
+    }
+    if (t.dataset.fluxoEditarReceb) {
+      const mov = cash().find((m) => String(m.id) === t.dataset.fluxoEditarReceb);
+      if (!mov) return;
+      const info = recebimentoDe(mov);
+      dialogPadrao(
+        "Editar recebimento",
+        `<input type="hidden" name="id" value="${esc(mov.id)}">
+         <label>Data</label><input name="data" type="date" value="${esc(core.ymd(mov.data_movimento))}" required>
+         <label>RPP</label><input name="rpp" value="${esc(rppDe(info.rec, info.vehicle))}" required>
+         <label>Valor</label><input name="valor" type="number" min="0.01" step="0.01" value="${esc(mov.valor)}" required>`,
+        "editar-recebimento"
+      );
+      return;
+    }
+    if (t.dataset.fluxoVoltarPago) {
+      if (!confirm("Desfazer este pagamento e devolver o registro para Contas a receber?")) return;
+      try {
+        await rpc("finance_estornar", { p_user_id: uid(), p_movimento_id: t.dataset.fluxoVoltarPago, p_motivo: "Retorno para Contas a receber" });
+        await recarregar();
+      } catch (err) {
+        alert(err.message);
+      }
+      return;
+    }
+    if (t.dataset.fluxoApagarVeiculo) {
+      if (!ehAdministrador()) {
+        alert("Somente o administrador pode apagar o histórico do veículo.");
+        return;
+      }
+      const v = veiculoDe(t.dataset.fluxoApagarVeiculo);
+      if (!v) return;
+      const aviso = `Esta operação é irreversível. Serão apagados a entrada, a retirada, os documentos, as fotos e as movimentações financeiras do veículo ${v.placa}.`;
+      if (!confirm(aviso)) return;
+      const digitado = prompt(`Digite a placa ${v.placa} para confirmar a exclusão definitiva.`);
+      if (digitado == null) return;
+      try {
+        const resultado = await rpc("finance_apagar_veiculo_definitivo", {
+          p_user_id: uid(),
+          p_actor_id: state().user && state().user.id,
+          p_vehicle_id: v.id,
+          p_confirmacao: digitado,
+        });
+        const fotos = (resultado && resultado.fotos) || [];
+        if (fotos.length && sb()) {
+          await sb().storage.from("vehicle-inspection-photos").remove(fotos.filter(Boolean));
+        }
+        await recarregar();
+      } catch (err) {
+        alert(err.message);
+      }
       return;
     }
     if (t.dataset.estAba) {
@@ -1295,6 +1446,10 @@
     }
     if (t.matches("[data-est-conta]")) {
       ui.contaId = t.value;
+      render();
+    }
+    if (t.matches("[data-fluxo-ano]")) {
+      ui.caixaMes = `${t.value}-${mesCaixa().slice(5, 7)}`;
       render();
     }
     if (t.matches("[data-est-cliente]")) {

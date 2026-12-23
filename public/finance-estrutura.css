@@ -147,6 +147,21 @@
   font-size: 0.86rem;
 }
 
+#finEstruturaRoot .fin-est-link {
+  border: 0 !important;
+  background: transparent !important;
+  color: #1b3a4b !important;
+  padding: 0 !important;
+  font-weight: 700;
+  text-align: left;
+}
+
+.fin-est-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .fin-est-table th,
 .fin-est-table td {
   padding: 8px 10px;

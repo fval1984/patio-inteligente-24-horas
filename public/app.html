@@ -7991,7 +7991,7 @@
     <link rel="stylesheet" href="/cobranca-module.css?v=20261116vis1" />
     <link rel="stylesheet" href="/remocao.css?v=20261221ger3" />
     <link rel="stylesheet" href="/caixa-operacional.css?v=20261126entradas1" />
-    <link rel="stylesheet" href="/finance-estrutura.css?v=20261222fin3" />
+    <link rel="stylesheet" href="/finance-estrutura.css?v=20261223fluxo1" />
   </head>
   <body class="auth-screen-active">
     <noscript>
@@ -8104,7 +8104,7 @@
                 <button type="button" class="ag-nav-subbtn" data-ag-go="fin:visao">Visão geral</button>
                 <button type="button" class="ag-nav-subbtn" data-ag-go="fin:receber">Contas a receber</button>
                 <button type="button" class="ag-nav-subbtn" data-ag-go="fin:pagar">Contas a pagar</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="fin:caixa">Caixa e bancos</button>
+                <button type="button" class="ag-nav-subbtn" data-ag-go="fin:caixa">Caixa</button>
                 <button type="button" class="ag-nav-subbtn" data-ag-go="fin:caderneta">Caderneta</button>
                 <button type="button" class="ag-nav-subbtn" data-ag-go="fin:conciliacao">Conciliação bancária</button>
                 <button type="button" class="ag-nav-subbtn" data-ag-go="fin:relatorios">Relatórios</button>
@@ -11427,7 +11427,7 @@
             <button type="button" data-finance-subview="visao">Visão geral</button>
             <button type="button" data-finance-subview="receber">Contas a receber</button>
             <button type="button" data-finance-subview="pagar">Contas a pagar</button>
-            <button type="button" data-finance-subview="caixa">Caixa e bancos</button>
+            <button type="button" data-finance-subview="caixa">Caixa</button>
             <button type="button" data-finance-subview="caderneta">Caderneta</button>
             <button type="button" data-finance-subview="conciliacao">Conciliação bancária</button>
             <button type="button" data-finance-subview="relatorios">Relatórios</button>
@@ -11532,8 +11532,8 @@
     <script src="/vinculo-filtros.js?v=20261124per1"></script>
     <script src="/liberacao-financeiro.js?v=20261126entradas1"></script>
     <script src="/caixa-operacional.js?v=20261211visaogeral1"></script>
-    <script src="/finance-estrutura-core.js?v=20261222fin3"></script>
-    <script src="/finance-estrutura.js?v=20261222fin3"></script>
+    <script src="/finance-estrutura-core.js?v=20261223fluxo2"></script>
+    <script src="/finance-estrutura.js?v=20261223fluxo2"></script>
     <script src="/parceiro-caderneta.js?v=20261117cad1"></script>
     <script src="/patio-extrato-service.js?v=20261105resumo2"></script>
     <script src="/patio-extrato-ui.js?v=20261124placa1"></script>
@@ -14984,8 +14984,8 @@
         const recPatchAguardando = {
           period_end: dataSaida,
           valor: valorFechamento,
-          status: RECEIVABLE_AGUARDANDO_LANCAMENTO,
-          financeiro_aprovado_contas_receber: false,
+          status: "EM_ABERTO",
+          financeiro_aprovado_contas_receber: true,
           patio_liberado_financeiro: true,
           observacoes: calcMeta,
         };
@@ -15011,16 +15011,16 @@
                 period_end: dataSaida,
                 valor: valorFechamento,
                 status: "EM_ABERTO",
-                financeiro_aprovado_contas_receber: false,
+                financeiro_aprovado_contas_receber: true,
                 patio_liberado_financeiro: true,
               },
               {
                 period_end: dataSaida,
                 valor: valorFechamento,
                 status: "EM_ABERTO",
-                financeiro_aprovado_contas_receber: false,
+                financeiro_aprovado_contas_receber: true,
               },
-              { period_end: dataSaida, valor: valorFechamento, status: RECEIVABLE_AGUARDANDO_LANCAMENTO },
+              { period_end: dataSaida, valor: valorFechamento, status: "EM_ABERTO" },
             ];
 
         let receivableId = cycleRec?.id || null;
@@ -15084,16 +15084,14 @@
             : [
                 {
                   ...insertBase,
-                  status: RECEIVABLE_AGUARDANDO_LANCAMENTO,
-                  financeiro_aprovado_contas_receber: false,
+                  status: "EM_ABERTO",
+                  financeiro_aprovado_contas_receber: true,
                   patio_liberado_financeiro: true,
                 },
-                { ...insertBase, status: RECEIVABLE_AGUARDANDO_LANCAMENTO },
                 {
                   ...insertBase,
                   status: "EM_ABERTO",
-                  financeiro_aprovado_contas_receber: false,
-                  patio_liberado_financeiro: true,
+                  financeiro_aprovado_contas_receber: true,
                 },
                 { ...insertBase, status: "EM_ABERTO" },
               ];
@@ -15142,7 +15140,7 @@
           });
         } else {
           removeReceberTriagemId(receivableId);
-          financeAuditAppend(receivableId, "Enviado para Pátio → Aguardando Faturamento", {
+          financeAuditAppend(receivableId, "Enviado para Contas a Receber", {
             valor: valorFechamento,
             note: `${breakdown.dias} dia(s), remoção: ${formatCurrency(breakdown.taxaRemocao)}`,
           });

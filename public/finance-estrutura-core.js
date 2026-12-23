@@ -13,7 +13,7 @@
     ["visao", "Visão geral"],
     ["receber", "Contas a receber"],
     ["pagar", "Contas a pagar"],
-    ["caixa", "Caixa e bancos"],
+    ["caixa", "Caixa"],
     ["caderneta", "Caderneta"],
     ["conciliacao", "Conciliação bancária"],
     ["relatorios", "Relatórios"],
