@@ -1,5 +1,12 @@
 -- Apagar a última cobrança de uma saída não pode fazer a sincronização recriar o título.
 -- Não altera caixa, valores nem baixas já gravadas.
+-- Uma cobrança aberta por veículo. Aplicar só depois de retirar cópias extras.
+
+CREATE UNIQUE INDEX IF NOT EXISTS receivables_uma_aberta_por_veiculo
+  ON public.receivables (vehicle_id)
+  WHERE vehicle_id IS NOT NULL
+    AND status = 'EM_ABERTO'
+    AND COALESCE(cancelado, false) = false;
 
 create or replace function public.finance_apagar_cobranca(
   p_user_id uuid,
