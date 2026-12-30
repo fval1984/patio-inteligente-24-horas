@@ -17,6 +17,7 @@
     contaId: "",
     cliente: "",
     selecionados: new Set(),
+    loteReceber: new Set(),
     relatorio: "fluxo_realizado",
     caixaMes: "",
     receberMes: "",
@@ -138,6 +139,27 @@
     const [y, m] = mesDaTela().split("-").map(Number);
     const dt = new Date(y, m - 1 + delta, 1);
     gravarMes(`${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`);
+    if (ui.vista === "receber") ui.loteReceber.clear();
+  }
+
+  function linhasLoteReceber() {
+    const api = sit();
+    return listaReceber().filter((r) => ui.loteReceber.has(String(r.id)) && api && api.saldo(r) > 0.009);
+  }
+
+  function resumoLoteReceber() {
+    const api = sit();
+    const rows = linhasLoteReceber();
+    const total = rows.reduce((s, r) => core.round(s + (api ? api.saldo(r) : 0)), 0);
+    if (!rows.length) return "";
+    return `<div class="fin-est-note fin-est-lote">
+      <strong>${rows.length}</strong> selecionada(s) · <strong>${esc(core.money(total))}</strong>
+      <span class="fin-est-actions">
+        <button type="button" data-lote-pago="1">Pago</button>
+        <button type="button" data-lote-apagar="1">Apagar</button>
+        <button type="button" data-lote-voltar="1">Voltar</button>
+      </span>
+    </div>`;
   }
 
   function dataSaidaDe(r) {
@@ -423,10 +445,14 @@
     const totalMes = rows.reduce((s, r) => core.round(s + api.saldo(r)), 0);
     const totalGeral = abertas.reduce((s, r) => core.round(s + api.saldo(r)), 0);
     const anos = abertas.map((r) => dataSaidaDe(r).slice(0, 4)).filter(Boolean);
+    const idsExibidos = rows.map((r) => String(r.id));
+    const todosMarcados = idsExibidos.length > 0 && idsExibidos.every((id) => ui.loteReceber.has(id));
     return `${navegacaoMes(mes, anos)}
       <div class="fin-est-note">Total a receber no mês: <strong>${esc(core.money(totalMes))}</strong></div>
       <div class="fin-est-note">Total geral a receber, incluindo meses anteriores: <strong>${esc(core.money(totalGeral))}</strong></div>
+      ${resumoLoteReceber()}
       <div class="fin-est-table-wrap"><table class="fin-est-table fin-est-fluxo fin-est-fluxo-receber"><thead><tr>
+        <th><input type="checkbox" data-receber-sel-todos ${todosMarcados ? "checked" : ""} aria-label="Marcar ou desmarcar as cobranças deste mês"></th>
         <th>Data da saída</th><th>RPP</th><th>Veículo</th><th>Valor</th><th>Ações</th>
       </tr></thead><tbody>
       ${
@@ -436,6 +462,7 @@
             const saldo = api.saldo(r);
             const link = v ? ` data-est-ficha="${esc(v.id)}"` : "";
             return `<tr>
+              <td><input type="checkbox" data-receber-sel="${esc(r.id)}" ${ui.loteReceber.has(String(r.id)) ? "checked" : ""} aria-label="Selecionar cobrança"></td>
               <td>${esc(core.dataBr(dataSaidaDe(r)))}</td>
               <td><button type="button" class="fin-est-link"${link}>${esc(rppDe(r, v))}</button></td>
               <td><button type="button" class="fin-est-link"${link}>${esc(veiculoRotulo(v))}</button></td>
@@ -448,7 +475,7 @@
               </td>
             </tr>`;
           })
-          .join("") || `<tr><td colspan="5" class="fin-est-vazio">Nenhuma cobrança em aberto neste mês.</td></tr>`
+          .join("") || `<tr><td colspan="6" class="fin-est-vazio">Nenhuma cobrança em aberto neste mês.</td></tr>`
       }
       </tbody></table></div>`;
   }
@@ -819,6 +846,12 @@
     el.innerHTML = `<div class="fin-est-head"><div><h2>${esc(titulos[ui.vista] || "Financeiro")}</h2><p>AMPLIGUARD · valores em reais e datas no formato DD/MM/AAAA.</p></div></div>
       <div class="fin-est-tabs">${core.ABAS.map(([id, label]) => `<button type="button" data-est-aba="${id}" class="${ui.vista === id ? "is-active" : ""}">${label}</button>`).join("")}</div>
       ${uid() ? corpo : `<p class="fin-est-note">Entre no sistema para ver os lançamentos financeiros.</p>`}`;
+    const todos = el.querySelector("[data-receber-sel-todos]");
+    if (todos) {
+      const ids = listaReceber().map((r) => String(r.id));
+      const marcados = ids.filter((id) => ui.loteReceber.has(id)).length;
+      todos.indeterminate = marcados > 0 && marcados < ids.length;
+    }
   }
 
   function abrirDialog(html) {
@@ -960,6 +993,43 @@
           p_chave: chave(),
           p_descricao: "Recebimento · " + rppDe(item, veiculoDe(item.vehicle_id)),
         });
+      } else if (acao === "confirmar-pago-lote") {
+        if (!form.data.value) throw new Error("Informe a data do pagamento.");
+        const rows = linhasLoteReceber();
+        if (!rows.length) throw new Error("Selecione ao menos uma cobrança.");
+        const ignoradas = [];
+        for (const item of rows) {
+          const atual = receivables().find((r) => String(r.id) === String(item.id)) || item;
+          if (String(atual.status || "").toUpperCase() === "PAGO") {
+            ignoradas.push(atual.id);
+            continue;
+          }
+          const saldo = sit().saldo(atual);
+          if (!(saldo > 0.009)) {
+            ignoradas.push(atual.id);
+            continue;
+          }
+          const jaNoCaixa = cash().some(
+            (m) => String(m.conta_id) === String(atual.id) && core.ehEntrada(m) && !m.estornado
+          );
+          if (jaNoCaixa) {
+            ignoradas.push(atual.id);
+            continue;
+          }
+          await rpc("finance_registrar_recebimento", {
+            p_user_id: userId,
+            p_receivable_id: atual.id,
+            p_valor: saldo,
+            p_data: form.data.value,
+            p_conta_financeira_id: ui.contaId || null,
+            p_chave: "lote-" + atual.id + "-" + form.data.value,
+            p_descricao: "Recebimento · " + rppDe(atual, veiculoDe(atual.vehicle_id)),
+          });
+        }
+        ui.loteReceber.clear();
+        if (ignoradas.length) {
+          alert(ignoradas.length + " cobrança(s) já estavam pagas ou já tinham lançamento no Caixa e não foram duplicadas.");
+        }
       } else if (acao === "editar-recebimento") {
         await rpc("finance_editar_recebimento", {
           p_user_id: userId,
@@ -1157,6 +1227,68 @@
     if (t.dataset.fluxoMes) {
       mudarMes(Number(t.dataset.fluxoMes));
       render();
+      return;
+    }
+    if (t.dataset.lotePago) {
+      const rows = linhasLoteReceber();
+      if (!rows.length) {
+        alert("Selecione ao menos uma cobrança.");
+        return;
+      }
+      const total = rows.reduce((s, r) => core.round(s + sit().saldo(r)), 0);
+      dialogPadrao(
+        "Confirmar pagamento das selecionadas",
+        `<p>${rows.length} cobrança(s) · <strong>${esc(core.money(total))}</strong></p>
+         <label>Data do pagamento</label><input name="data" type="date" value="${esc(diaBrasil(new Date()))}" required>`,
+        "confirmar-pago-lote"
+      );
+      return;
+    }
+    if (t.dataset.loteApagar) {
+      const rows = linhasLoteReceber();
+      if (!rows.length) {
+        alert("Selecione ao menos uma cobrança.");
+        return;
+      }
+      if (!confirm(`Apagar ${rows.length} cobrança(s) selecionada(s)? Esta ação não pode ser desfeita.`)) return;
+      try {
+        const apagadas = new Set();
+        for (const item of rows) {
+          await rpc("finance_apagar_cobranca", { p_user_id: uid(), p_receivable_id: item.id });
+          apagadas.add(String(item.id));
+          if (item.vehicle_id && typeof window.persistFinanceAguardandoDismissed === "function") {
+            const veiculo = veiculoDe(item.vehicle_id);
+            const aindaTem = receivables().some(
+              (r) => String(r.vehicle_id) === String(item.vehicle_id) && !apagadas.has(String(r.id))
+            );
+            if (!aindaTem) {
+              await window.persistFinanceAguardandoDismissed(item.vehicle_id, veiculo?.data_saida || item.period_end);
+            }
+          }
+        }
+        ui.loteReceber.clear();
+        await recarregar();
+      } catch (err) {
+        alert(err.message);
+      }
+      return;
+    }
+    if (t.dataset.loteVoltar) {
+      const rows = linhasLoteReceber().filter((r) => r.vehicle_id);
+      if (!rows.length) {
+        alert("Selecione ao menos uma cobrança com veículo.");
+        return;
+      }
+      if (!confirm(`Desfazer a retirada e devolver ao pátio ${rows.length} veículo(s)?`)) return;
+      try {
+        for (const item of rows) {
+          await rpc("finance_voltar_retirada", { p_user_id: uid(), p_receivable_id: item.id });
+        }
+        ui.loteReceber.clear();
+        await recarregar();
+      } catch (err) {
+        alert(err.message);
+      }
       return;
     }
     if (t.dataset.fluxoEditarReceb) {
@@ -1535,10 +1667,24 @@
     }
     if (t.matches("[data-fluxo-ano]")) {
       gravarMes(`${t.value}-${mesDaTela().slice(5, 7)}`);
+      if (ui.vista === "receber") ui.loteReceber.clear();
       render();
     }
     if (t.matches("[data-fluxo-mes-sel]")) {
       gravarMes(`${mesDaTela().slice(0, 4)}-${t.value}`);
+      if (ui.vista === "receber") ui.loteReceber.clear();
+      render();
+    }
+    if (t.matches("[data-receber-sel-todos]")) {
+      const ids = listaReceber().map((r) => String(r.id));
+      if (t.checked) ids.forEach((id) => ui.loteReceber.add(id));
+      else ids.forEach((id) => ui.loteReceber.delete(id));
+      render();
+      return;
+    }
+    if (t.matches("[data-receber-sel]")) {
+      if (t.checked) ui.loteReceber.add(String(t.dataset.receberSel));
+      else ui.loteReceber.delete(String(t.dataset.receberSel));
       render();
     }
     if (t.matches("[data-est-cliente]")) {
