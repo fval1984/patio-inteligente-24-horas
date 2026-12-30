@@ -11537,7 +11537,7 @@
     <script src="/liberacao-financeiro.js?v=20261126entradas1"></script>
     <script src="/caixa-operacional.js?v=20261223caderneta2"></script>
     <script src="/finance-estrutura-core.js?v=20261223caderneta1"></script>
-    <script src="/finance-estrutura.js?v=20261223caderneta2"></script>
+    <script src="/finance-estrutura.js?v=20261230ciclo1"></script>
     <script src="/parceiro-caderneta.js?v=20261117cad1"></script>
     <script src="/patio-extrato-service.js?v=20261105resumo2"></script>
     <script src="/patio-extrato-ui.js?v=20261124placa1"></script>
@@ -14863,24 +14863,48 @@
         );
       }
 
-      /** Título de saída já gravado para este ciclo (vehicles.id + data de saída). */
-      function vehicleClosedReceivableForExit(vehicleId, dataSaida) {
+      function receivableEncerradoNoCiclo(r) {
+        if (!r) return false;
+        if (r.cancelado === true) return true;
+        const st = String(receivableFinanceStatus(r) || r.status || "").toUpperCase();
+        return st === "PAGO" || st === "CANCELADO" || st === "CANCELADA";
+      }
+
+      function receivablePertenceAoCicloDeSaida(r, vehicle, dataSaida) {
+        if (!r || !vehicle?.id || String(r.vehicle_id) !== String(vehicle.id)) return false;
         const exitYmd = toPeriodYmd(dataSaida) || toLocalYmd(dataSaida);
-        if (!vehicleId || !exitYmd) return null;
-        const rows = (state.receivables || []).filter(
-          (r) =>
-            String(r.vehicle_id) === String(vehicleId) &&
-            (toPeriodYmd(r.period_end) || toLocalYmd(r.period_end)) === exitYmd
-        );
+        const endYmd = toPeriodYmd(r.period_end) || toLocalYmd(r.period_end);
+        if (exitYmd && endYmd && endYmd === exitYmd) return true;
+        const entradaYmd = toPeriodYmd(vehicle.data_entrada) || toLocalYmd(vehicle.data_entrada);
+        if (entradaYmd && endYmd && endYmd < entradaYmd) return false;
+        if (entradaYmd && endYmd && endYmd >= entradaYmd) return true;
+        if (!endYmd) return true;
+        return false;
+      }
+
+      function escolherReceivableDoCiclo(rows) {
         if (!rows.length) return null;
         return [...rows].sort((a, b) => {
-          const aPaid = receivableFluxoFinanceiroQuitado(a) || receivableFinanceStatus(a) === "PAGO" ? 1 : 0;
-          const bPaid = receivableFluxoFinanceiroQuitado(b) || receivableFinanceStatus(b) === "PAGO" ? 1 : 0;
+          const aPaid = receivableEncerradoNoCiclo(a) || receivableFluxoFinanceiroQuitado(a) ? 1 : 0;
+          const bPaid = receivableEncerradoNoCiclo(b) || receivableFluxoFinanceiroQuitado(b) ? 1 : 0;
           if (bPaid !== aPaid) return bPaid - aPaid;
           const ta = new Date(a.created_at || 0).getTime();
           const tb = new Date(b.created_at || 0).getTime();
           return tb - ta;
         })[0];
+      }
+
+      /** Título já gravado para este ciclo, inclusive pago, cancelado ou com fim diferente da saída. */
+      function vehicleClosedReceivableForExit(vehicleId, dataSaida) {
+        const exitYmd = toPeriodYmd(dataSaida) || toLocalYmd(dataSaida);
+        if (!vehicleId || !exitYmd) return null;
+        const vehicle =
+          (state.vehicles || []).find((v) => String(v.id) === String(vehicleId)) || {
+            id: vehicleId,
+            data_saida: dataSaida,
+          };
+        const rows = (state.receivables || []).filter((r) => receivablePertenceAoCicloDeSaida(r, vehicle, dataSaida));
+        return escolherReceivableDoCiclo(rows);
       }
       window.vehicleClosedReceivableForExit = vehicleClosedReceivableForExit;
 
@@ -14889,6 +14913,9 @@
         if (vehicleClosedReceivableForExit(vehicle.id, vehicle.data_saida)) return false;
         if (vehicleFinanceiroQuitadoParaSaida(vehicle)) return false;
         if (typeof window.financeIsAguardandoDismissed === "function" && window.financeIsAguardandoDismissed(null, vehicle)) {
+          return false;
+        }
+        if ((state.receivables || []).some((r) => String(r.vehicle_id) === String(vehicle.id) && receivablePertenceAoCicloDeSaida(r, vehicle, vehicle.data_saida))) {
           return false;
         }
         const breakdown = calcFinanceChargeBreakdown(vehicle, vehicle.data_entrada, vehicle.data_saida, {
@@ -14920,9 +14947,27 @@
           result.financeWarning = "Usuário não identificado.";
           return result;
         }
-        await removeFinanceAguardandoDismissed(vehicleId, dataSaida);
+        const vehicleDoCiclo = liveVehicle || (state.vehicles || []).find((v) => String(v.id) === String(vehicleId)) || null;
+        if (
+          opts.fromSync &&
+          typeof window.financeIsAguardandoDismissed === "function" &&
+          window.financeIsAguardandoDismissed(null, vehicleDoCiclo || { id: vehicleId, data_saida: dataSaida })
+        ) {
+          result.ok = true;
+          result.vrpSemCobranca = true;
+          return result;
+        }
+        if (!opts.fromSync) await removeFinanceAguardandoDismissed(vehicleId, dataSaida);
 
         const exitYmd = toPeriodYmd(dataSaida) || toLocalYmd(dataSaida);
+        const cicloExistente = vehicleClosedReceivableForExit(vehicleId, dataSaida);
+        if (cicloExistente && !opts.forceReclosure) {
+          result.ok = true;
+          result.receivableId = cicloExistente.id;
+          result.valorFechamento = Number(cicloExistente.valor || 0);
+          result.vrpSemCobranca = !(result.valorFechamento > 0) || receivableEncerradoNoCiclo(cicloExistente);
+          return result;
+        }
         const alreadyPaid = (state.receivables || []).find((r) => {
           if (String(r.vehicle_id) !== String(vehicleId)) return false;
           const endYmd = toPeriodYmd(r.period_end) || toLocalYmd(r.period_end);
@@ -15068,6 +15113,26 @@
             }
           }
         } else {
+          const { data: jaNoBanco, error: erroBuscaCiclo } = await supabase
+            .from("receivables")
+            .select("id,period_start,period_end,status,valor,cancelado,created_at,vehicle_id")
+            .eq("user_id", uid)
+            .eq("vehicle_id", vehicleId)
+            .order("created_at", { ascending: false })
+            .limit(40);
+          if (erroBuscaCiclo) console.warn("applyVrpFinanceClosure ciclo", erroBuscaCiclo);
+          const existenteNoBanco = escolherReceivableDoCiclo(
+            (jaNoBanco || []).filter((r) =>
+              receivablePertenceAoCicloDeSaida(r, vehicleDoCiclo || { id: vehicleId, data_entrada: liveVehicle?.data_entrada, data_saida: dataSaida }, dataSaida)
+            )
+          );
+          if (existenteNoBanco?.id && !opts.forceReclosure) {
+            result.ok = true;
+            result.receivableId = existenteNoBanco.id;
+            result.valorFechamento = Number(existenteNoBanco.valor || 0);
+            result.vrpSemCobranca = !(result.valorFechamento > 0) || receivableEncerradoNoCiclo(existenteNoBanco);
+            return result;
+          }
           const responsavel =
             actors.responsavelFinanceiro ||
             vehicleRpfNome(liveVehicle) ||
@@ -15202,7 +15267,7 @@
           const actors = {
             responsavelFinanceiro: vehicleRpfNome(v) || v.responsavel_financeiro_nome || "",
           };
-          const res = await applyVrpFinanceClosure(v.id, v, v.data_saida, actors);
+          const res = await applyVrpFinanceClosure(v.id, v, v.data_saida, actors, { fromSync: true });
           if (res.ok && !res.vrpSemCobranca) fixed += 1;
         }
         if (fixed > 0) {

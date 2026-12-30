@@ -400,7 +400,12 @@
 
   function listaReceberAberta() {
     const api = sit();
-    return receivables().filter((r) => !r.cancelado && api && api.saldo(r) > 0.009);
+    return receivables().filter((r) => {
+      if (!r || r.cancelado) return false;
+      const st = String(r.status || "").toUpperCase();
+      if (st === "PAGO" || st === "CANCELADO" || st === "CANCELADA") return false;
+      return api && api.saldo(r) > 0.009;
+    });
   }
 
   function listaReceber() {
@@ -1116,7 +1121,20 @@
     if (t.dataset.fluxoApagarCobranca) {
       if (!confirm("Apagar esta cobrança? Esta ação não pode ser desfeita.")) return;
       try {
+        const cobrancaApagada = receivables().find((r) => String(r.id) === String(t.dataset.fluxoApagarCobranca));
         await rpc("finance_apagar_cobranca", { p_user_id: uid(), p_receivable_id: t.dataset.fluxoApagarCobranca });
+        if (cobrancaApagada?.vehicle_id && typeof window.persistFinanceAguardandoDismissed === "function") {
+          const veiculo = veiculoDe(cobrancaApagada.vehicle_id);
+          const aindaTem = receivables().some(
+            (r) => String(r.vehicle_id) === String(cobrancaApagada.vehicle_id) && String(r.id) !== String(cobrancaApagada.id)
+          );
+          if (!aindaTem) {
+            await window.persistFinanceAguardandoDismissed(
+              cobrancaApagada.vehicle_id,
+              veiculo?.data_saida || cobrancaApagada.period_end
+            );
+          }
+        }
         await recarregar();
       } catch (err) {
         alert(err.message);
