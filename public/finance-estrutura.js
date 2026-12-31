@@ -986,8 +986,9 @@
       </div>`;
   }
 
-  function listaCadastroRecorrente() {
+  function listaCadastroRecorrente(encerradas) {
     return (ui.extra.recorrencias || [])
+      .filter((c) => (encerradas ? c.ativo === false : c.ativo !== false))
       .slice()
       .sort((a, b) => String(a.descricao || "").localeCompare(String(b.descricao || ""), "pt-BR"));
   }
@@ -995,14 +996,14 @@
   function acoesCadastroRecorrente(c) {
     const situacao = c && c.ativo === false ? "ATIVAR" : "DESATIVAR";
     return `<button type="button" data-pagar-editar="${esc(c.id)}">EDITAR</button>
-      <button type="button" class="fin-btn-danger" data-pagar-encerrar="${esc(c.id)}">APAGAR</button>
+      <button type="button" class="fin-btn-danger" data-pagar-apagar="${esc(c.id)}">APAGAR</button>
       <button type="button" data-pagar-alternar="${esc(c.id)}">${situacao}</button>`;
   }
 
-  function tabelaCadastroRecorrente() {
-    const rows = listaCadastroRecorrente();
+  function tabelaCadastroRecorrente(encerradas) {
+    const rows = listaCadastroRecorrente(encerradas);
     const hoje = core.hojeLocal();
-    const vazio = `<div class="fin-empty">Nenhum cadastro de despesa recorrente.</div>`;
+    const vazio = `<div class="fin-empty">${encerradas ? "Nenhuma recorrência encerrada." : "Nenhum cadastro ativo de despesa recorrente."}</div>`;
     if (!rows.length) {
       return `<div class="fin-cadastro-recorrente">${vazio}</div>`;
     }
@@ -1057,7 +1058,10 @@
           <button type="button" class="fin-btn-primary" data-est-acao="nova-recorrencia">NOVA RECORRÊNCIA</button>
         </div>
       </div>
-      ${tabelaCadastroRecorrente()}
+      ${tabelaCadastroRecorrente(false)}
+      <h3 class="fin-est-subtitle">Encerradas</h3>
+      <div class="fin-est-note">A recorrência encerrada sai da lista ativa. Conta paga, Caixa e histórico permanecem.</div>
+      ${tabelaCadastroRecorrente(true)}
     </div>`;
   }
 
@@ -1926,48 +1930,37 @@
           await window.ensureDespesasFixasAteMes(core.mesAtualLocal());
         }
         await historico("payable", serieId, "nova_recorrencia", { serie: serieId, valor: Number(form.valor.value) });
-      } else if (acao === "encerrar-recorrencia") {
+      } else if (acao === "apagar-recorrencia" || acao === "encerrar-recorrencia") {
         const serieId = form.serie.value;
-        if (!confirm("Encerrar esta recorrência? Contas pagas, o Caixa e o histórico permanecem.")) return;
-        const hoje = core.hojeLocal();
-        const alvos = serieDaDespesa(serieId).filter((p) => !p.cancelado && !core.despesaBaixada(p) && core.ymd(p.data_vencimento) > hoje);
-        for (const p of alvos) {
-          const { error } = await client
-            .from("payables")
-            .update({ cancelado: true })
-            .eq("id", p.id)
-            .eq("user_id", userId)
-            .eq("status", "EM_ABERTO")
-            .eq("cancelado", false);
-          if (error) throw error;
-        }
-        const { error } = await client
-          .from("payable_recorrencias")
-          .update({ ativo: false, updated_at: new Date().toISOString() })
-          .eq("id", serieId)
-          .eq("user_id", userId);
-        if (error) throw error;
-        await historico("payable", serieId, "encerrar_recorrencia", { serie: serieId, quantidade: alvos.length });
-      } else if (acao === "apagar-recorrencia") {
-        const serieId = form.serie.value;
-        const modo = form.modo.value;
+        const modo = form.modo ? form.modo.value : "recorrencia";
         if (modo !== "proximos" && modo !== "recorrencia") throw new Error("Escolha o que apagar.");
-        if (!confirm("Confirmar a exclusão? Contas pagas, o Caixa e os pagamentos anteriores permanecem.")) return;
         const hoje = core.hojeLocal();
         const alvos = serieDaDespesa(serieId).filter((p) => !p.cancelado && !core.despesaBaixada(p) && core.ymd(p.data_vencimento) > hoje);
         for (const p of alvos) {
-          const { error } = await client
+          const { data: canceladas, error } = await client
             .from("payables")
             .update({ cancelado: true })
             .eq("id", p.id)
             .eq("user_id", userId)
             .eq("status", "EM_ABERTO")
-            .eq("cancelado", false);
+            .eq("cancelado", false)
+            .select("id");
           if (error) throw error;
+          if (!canceladas || !canceladas.length) throw new Error("O lançamento futuro não foi atualizado no banco.");
         }
         if (modo === "recorrencia") {
-          const { error } = await client.from("payable_recorrencias").update({ ativo: false, updated_at: new Date().toISOString() }).eq("id", serieId).eq("user_id", userId);
+          const { data: encerradas, error } = await client
+            .from("payable_recorrencias")
+            .update({ ativo: false, updated_at: new Date().toISOString() })
+            .eq("id", serieId)
+            .eq("user_id", userId)
+            .select("id, ativo");
           if (error) throw error;
+          if (!encerradas || !encerradas.length || encerradas[0].ativo !== false) {
+            throw new Error("A recorrência não foi encerrada no banco.");
+          }
+          ui.extra.recorrencias = (ui.extra.recorrencias || []).map((c) => (String(c.id) === String(serieId) ? { ...c, ativo: false } : c));
+          window.financeRecorrenciasPagar = ui.extra.recorrencias;
         }
         await historico("payable", serieId, "apagar_recorrencia", { serie: serieId, modo, quantidade: alvos.length });
       } else if (acao === "editar-cobranca") {
@@ -2588,15 +2581,6 @@
       );
       return;
     }
-    if (t.dataset.pagarEncerrar) {
-      dialogPadrao(
-        "APAGAR",
-        `<input type="hidden" name="serie" value="${esc(t.dataset.pagarEncerrar)}">
-         <p>A recorrência será encerrada. Contas pagas, o Caixa e o histórico não serão apagados.</p>`,
-        "encerrar-recorrencia"
-      );
-      return;
-    }
     if (t.dataset.pagarAlternar) {
       const serieId = t.dataset.pagarAlternar;
       const cfg = configDaSerieTela(serieId);
@@ -2649,9 +2633,9 @@
     }
     if (t.dataset.pagarApagar) {
       dialogPadrao(
-        "Apagar recorrência",
+        "APAGAR",
         `<input type="hidden" name="serie" value="${esc(t.dataset.pagarApagar)}">
-         <p>Contas pagas, o Caixa e os pagamentos anteriores não serão apagados.</p>
+         <p>Confirmar a exclusão? Contas pagas, o Caixa, o comprovante, o histórico e os lançamentos anteriores não serão apagados.</p>
          <label><input type="radio" name="modo" value="proximos" required> Excluir somente os próximos lançamentos recorrentes</label>
          <label><input type="radio" name="modo" value="recorrencia" required> Excluir a recorrência e os lançamentos futuros ainda não pagos</label>`,
         "apagar-recorrencia"
