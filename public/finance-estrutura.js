@@ -34,6 +34,9 @@
     buscaPlaca: "",
     placaConsulta: "",
     placaCicloId: "",
+    placaFichaId: "",
+    placaEventos: [],
+    placaEventosCarregando: false,
     carregando: false,
     aviso: null,
     extra: { contas: [], centros: [], categorias: [], historico: [], conciliacao: [], recorrencias: [] },
@@ -1655,32 +1658,86 @@
     return { cobrado, recebido, saldo, abertas, quitacao };
   }
 
+  function situacaoConsulta(v) {
+    if (typeof window.patioConsultaSituacaoLabel === "function") return window.patioConsultaSituacaoLabel(v);
+    return statusVeiculo(v);
+  }
+
+  function acoesPatioFicha(v) {
+    if (typeof window.buildPatioVehicleActionsHtml !== "function") {
+      return `<p class="fin-est-note">As ações do Pátio ficam disponíveis com o sistema aberto.</p>`;
+    }
+    const listContext = String(v.status || "").toUpperCase() === "REMOVIDO" ? "vrp" : "vnp";
+    return `<div class="fin-placa-acoes-patio">${window.buildPatioVehicleActionsHtml(v, { listContext })}</div>`;
+  }
+
+  let placaFichaSeq = 0;
+
+  async function abrirFichaPlaca(vehicleId) {
+    const seq = ++placaFichaSeq;
+    ui.placaFichaId = String(vehicleId || "");
+    ui.placaCicloId = ui.placaFichaId;
+    ui.placaEventos = [];
+    ui.placaEventosCarregando = true;
+    render();
+    const client = sb();
+    if (client && ui.placaFichaId) {
+      const { data, error } = await client.from("vehicle_events").select("*").eq("vehicle_id", ui.placaFichaId).order("data_evento", { ascending: true });
+      if (seq !== placaFichaSeq) return;
+      if (!error) ui.placaEventos = data || [];
+    }
+    if (seq !== placaFichaSeq) return;
+    ui.placaEventosCarregando = false;
+    if (ui.placaFichaId) render();
+  }
+
+  function manterFinanceiroAberto() {
+    const view = document.getElementById("viewFinanceiro");
+    if (!view || !view.classList.contains("hidden")) return;
+    const patio = document.getElementById("viewPatio");
+    if (patio) patio.classList.add("hidden");
+    view.classList.remove("hidden");
+    document.body.classList.remove("app-module-patio");
+    document.body.classList.add("app-module-finance");
+    const titulo = document.getElementById("agPageTitle");
+    if (titulo) titulo.textContent = "Financeiro";
+  }
+
+  async function executarAcaoPatioNaFicha(botao, ev) {
+    if (typeof window.handleVnpVehicleAction !== "function") {
+      alert("As ações do Pátio não estão disponíveis agora.");
+      return;
+    }
+    await window.handleVnpVehicleAction(botao, ev);
+    manterFinanceiroAberto();
+    if (ui.placaFichaId) await abrirFichaPlaca(ui.placaFichaId);
+    else render();
+  }
+
   function renderBuscaPlaca() {
     const ciclos = ui.placaConsulta ? ciclosDaConsulta() : [];
-    const selecionado = ciclos.find((v) => String(v.id) === String(ui.placaCicloId)) || (ciclos.length === 1 ? ciclos[0] : null);
+    const ficha = ui.placaFichaId ? veiculos().find((v) => String(v.id) === String(ui.placaFichaId)) : null;
     let resultado = "";
-    if (ui.placaConsulta) {
+    if (ui.placaFichaId) {
+      resultado = ficha
+        ? renderDetalhePlaca(ficha)
+        : `<div class="fin-placa-ficha-topo"><button type="button" data-fin-placa-voltar="1">VOLTAR</button></div><p class="fin-empty">Este registro não está mais no cadastro.</p>`;
+    } else if (ui.placaConsulta) {
       if (core.normalizarPlaca(ui.placaConsulta).length < 2) {
         resultado = `<p class="fin-est-note">Digite ao menos 2 caracteres da placa.</p>`;
       } else if (!ciclos.length) {
         resultado = `<p class="fin-empty">Nenhum veículo encontrado para ${esc(ui.placaConsulta)}.</p>`;
       } else {
-        const lista =
-          ciclos.length > 1
-            ? `<div class="fin-placa-ciclos">${ciclos
-                .map((v) => {
-                  const ativo = selecionado && String(selecionado.id) === String(v.id);
-                  return `<button type="button" class="fin-placa-ciclo ${ativo ? "is-active" : ""}" data-fin-placa-ciclo="${esc(v.id)}">
-                    <strong>${esc(v.placa || "—")}</strong>
-                    <span>${esc(dataVeiculo(v.data_entrada))} → ${esc(v.data_saida ? dataVeiculo(v.data_saida) : "em aberto")}</span>
-                    <span>${esc(statusVeiculo(v))} · ${esc([v.marca, v.modelo].filter(Boolean).join(" ") || "Veículo")}</span>
-                  </button>`;
-                })
-                .join("")}</div>`
-            : "";
-        resultado = `${ciclos.length > 1 ? `<p class="fin-est-note">${ciclos.length} passagens encontradas. Selecione o período.</p>` : ""}${lista}${
-          selecionado ? renderDetalhePlaca(selecionado) : `<p class="fin-est-note">Selecione uma passagem para ver os detalhes daquele período.</p>`
-        }`;
+        resultado = `<p class="fin-est-note">${ciclos.length === 1 ? "1 passagem encontrada. Clique na placa para abrir a ficha." : `${ciclos.length} passagens encontradas. Cada passagem fica separada. Clique na placa para abrir a ficha.`}</p>
+          <div class="fin-placa-ciclos">${ciclos
+            .map(
+              (v) => `<button type="button" class="fin-placa-ciclo" data-fin-placa-ciclo="${esc(v.id)}">
+                <strong>${esc(v.placa || "—")}</strong>
+                <span>${esc(dataVeiculo(v.data_entrada))} → ${esc(v.data_saida ? dataVeiculo(v.data_saida) : "em aberto")}</span>
+                <span>${esc(situacaoConsulta(v))} · ${esc([v.marca, v.modelo].filter(Boolean).join(" ") || "Veículo")}</span>
+              </button>`
+            )
+            .join("")}</div>`;
       }
     }
     return `<section class="fin-placa-busca" aria-label="Buscar veículo por placa">
@@ -1705,6 +1762,31 @@
     const proprietario = v.restituicao_responsavel_nome || v.responsavel_financeiro_nome || v.quem_trouxe || "—";
     const rpp = v.responsavel_financeiro_nome || nomeParceiro(v.patio_parceiro_id) || nomeParceiro(v.localizador_id) || "—";
     const financeira = nomeParceiro(v.financeira_id) || "—";
+    const pendencias = cobrancas.filter((r) => r && !r.cancelado && api && api.saldo(r) > 0.009);
+    const eventos = (ui.placaEventos || []).filter((evt) => String(evt.vehicle_id) === String(v.id));
+    const historicoMov = [];
+    if (v.data_entrada) historicoMov.push({ quando: v.data_entrada, texto: "Entrada no pátio" });
+    eventos.forEach((evt) => historicoMov.push({ quando: evt.data_evento, texto: `${evt.tipo || "Movimentação"}${evt.descricao ? " — " + evt.descricao : ""}` }));
+    if (v.data_saida) historicoMov.push({ quando: v.data_saida, texto: "Saída do pátio" });
+    historicoMov.sort((a, b) => String(a.quando || "").localeCompare(String(b.quando || "")));
+    const linhasMov = ui.placaEventosCarregando
+      ? `<tr><td colspan="2">Carregando histórico de movimentações.</td></tr>`
+      : historicoMov.length
+        ? historicoMov.map((item) => `<tr><td>${esc(dataVeiculo(item.quando))}</td><td>${esc(item.texto)}</td></tr>`).join("")
+        : `<tr><td colspan="2">Nenhuma movimentação registrada neste período.</td></tr>`;
+    const linhasPendencia = pendencias.length
+      ? pendencias
+          .map((r) => {
+            const resto = api.saldo(r);
+            return `<tr>
+              <td>${esc(core.textoLimpo(r.descricao_servico) || r.receivable_category || "Cobrança")}</td>
+              <td class="fin-num">${esc(core.money(resto))}</td>
+              <td>${esc(api.situacao(r))}</td>
+              <td><button type="button" class="fin-btn-in" data-fluxo-pago="${esc(r.id)}">CONFIRMAR PAGAMENTO</button></td>
+            </tr>`;
+          })
+          .join("")
+      : `<tr><td colspan="4">Nenhuma pendência neste período.</td></tr>`;
     const linhasCobranca = cobrancas.length
       ? cobrancas
           .map((r) => {
@@ -1736,19 +1818,27 @@
           .join("")
       : `<tr><td colspan="4">Nenhum pagamento registrado neste período.</td></tr>`;
     return `<article class="fin-placa-detalhe">
-      <h3>${esc(v.placa || "Veículo")}</h3>
+      <div class="fin-placa-ficha-topo">
+        <button type="button" data-fin-placa-voltar="1">VOLTAR</button>
+        <h3>Ficha — ${esc(v.placa || "Veículo")}</h3>
+      </div>
       <dl class="fin-placa-dados">
         <div><dt>Placa</dt><dd>${esc(v.placa || "—")}</dd></div>
         <div><dt>Marca e modelo</dt><dd>${esc([v.marca, v.modelo].filter(Boolean).join(" ") || "—")}</dd></div>
         <div><dt>Cor</dt><dd>${esc(v.cor || "—")}</dd></div>
+        <div><dt>Ano</dt><dd>${esc(v.ano || "—")}</dd></div>
         <div><dt>Entrada</dt><dd>${esc(dataVeiculo(v.data_entrada))}</dd></div>
         <div><dt>Saída</dt><dd>${esc(v.data_saida ? dataVeiculo(v.data_saida) : "Ainda no pátio")}</dd></div>
+        <div><dt>Situação</dt><dd>${esc(situacaoConsulta(v))}</dd></div>
         <div><dt>Localização</dt><dd>${esc(localizacaoVeiculo(v))}</dd></div>
-        <div><dt>Status</dt><dd>${esc(statusVeiculo(v))}</dd></div>
         <div><dt>Proprietário ou responsável</dt><dd>${esc(proprietario)}</dd></div>
-        <div><dt>RPP ou parceiro</dt><dd>${esc(rpp)}</dd></div>
+        <div><dt>RPP</dt><dd>${esc(rpp)}</dd></div>
         <div><dt>Instituição financeira</dt><dd>${esc(financeira)}</dd></div>
       </dl>
+      <h4>Ações</h4>
+      <div class="fin-placa-acoes">
+        ${acoesPatioFicha(v)}
+      </div>
       <div class="fin-mini-kpis">
         <div class="fin-mini-kpi"><span>Cobrado</span><strong>${esc(core.money(resumo.cobrado))}</strong></div>
         <div class="fin-mini-kpi is-ok"><span>Recebido</span><strong>${esc(core.money(resumo.recebido))}</strong></div>
@@ -1756,11 +1846,15 @@
         <div class="fin-mini-kpi"><span>Contas em aberto</span><strong>${esc(String(resumo.abertas))}</strong></div>
         <div class="fin-mini-kpi ${resumo.quitacao === "Quitado" ? "is-ok" : "is-wait"}"><span>Quitação</span><strong>${esc(resumo.quitacao)}</strong></div>
       </div>
+      <h4>Histórico de movimentações</h4>
+      <div class="fin-est-table-wrap"><table class="fin-est-table"><thead><tr><th>Quando</th><th>Movimentação</th></tr></thead><tbody>${linhasMov}</tbody></table></div>
       <h4>Cobranças</h4>
       <div class="fin-est-table-wrap"><table class="fin-est-table"><thead><tr><th>Data</th><th>Descrição</th><th class="fin-num">Cobrado</th><th class="fin-num">Recebido</th><th class="fin-num">Saldo</th><th>Situação</th></tr></thead><tbody>${linhasCobranca}</tbody></table></div>
-      <h4>Histórico de pagamentos</h4>
+      <h4>Pagamentos</h4>
       <div class="fin-est-table-wrap"><table class="fin-est-table"><thead><tr><th>Data</th><th>Descrição</th><th class="fin-num">Valor</th><th>Situação</th></tr></thead><tbody>${linhasPagamento}</tbody></table></div>
-      <p class="fin-est-note">Consulta somente. Esta busca não altera cobrança, pagamento nem status.</p>
+      <h4>Pendências</h4>
+      <div class="fin-est-table-wrap"><table class="fin-est-table"><thead><tr><th>Cobrança</th><th class="fin-num">Saldo</th><th>Situação</th><th>Ação</th></tr></thead><tbody>${linhasPendencia}</tbody></table></div>
+      <p class="fin-est-note">A ficha usa o cadastro original do veículo. Editar, apagar e as demais ações seguem as regras e permissões do Pátio. O pagamento usa a baixa já existente do Financeiro.</p>
     </article>`;
   }
 
@@ -2572,9 +2666,21 @@
       }
       return;
     }
-    if (t.dataset.finPlacaCiclo) {
-      ui.placaCicloId = t.dataset.finPlacaCiclo;
+    if (t.dataset.finPlacaVoltar) {
+      placaFichaSeq += 1;
+      ui.placaFichaId = "";
+      ui.placaCicloId = "";
+      ui.placaEventos = [];
+      ui.placaEventosCarregando = false;
       render();
+      return;
+    }
+    if (t.dataset.finPlacaCiclo) {
+      abrirFichaPlaca(t.dataset.finPlacaCiclo);
+      return;
+    }
+    if (t.dataset.action && t.closest(".fin-placa-detalhe")) {
+      await executarAcaoPatioNaFicha(t, ev);
       return;
     }
     if (t.dataset.estAba) {
@@ -3121,6 +3227,10 @@
         ui.buscaPlaca = campo ? campo.value : "";
         ui.placaConsulta = ui.buscaPlaca;
         ui.placaCicloId = "";
+        ui.placaFichaId = "";
+        ui.placaEventos = [];
+        ui.placaEventosCarregando = false;
+        placaFichaSeq += 1;
         render();
         return;
       }
@@ -3178,6 +3288,9 @@
     }
     window.setInterval(wrap, 1500);
     window.addEventListener("resize", ajustarSeparadorMes);
+    window.addEventListener("focus", () => {
+      if (ui.placaFichaId) render();
+    });
   }
 
   window.financeEstrutura = {

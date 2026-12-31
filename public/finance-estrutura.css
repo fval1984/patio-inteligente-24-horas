@@ -123,9 +123,28 @@
   box-shadow: 0 0 0 2px rgba(11, 31, 58, 0.12) !important;
 }
 
+.fin-placa-ficha-topo {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
 .fin-placa-detalhe h3,
 .fin-placa-detalhe h4 {
   margin: 12px 0 8px;
+}
+
+.fin-placa-acoes,
+.fin-placa-acoes-patio {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fin-placa-acoes-patio .secondary,
+.fin-placa-acoes-patio .patio-prio-btn {
+  min-height: 42px;
 }
 
 .fin-placa-dados {
