@@ -19,6 +19,35 @@
 
 #viewFinanceiro.fin-estrutura-on {
   background: #f4f6f8;
+  overflow: visible;
+  max-width: 100%;
+  min-width: 0;
+}
+
+#finEstruturaRoot,
+.fin-bank,
+.fin-dash,
+.fin-mini-kpis,
+.fin-cards-mobile {
+  max-width: 100%;
+  min-width: 0;
+  overflow: visible;
+}
+
+.fin-dash-card,
+.fin-row-card,
+.fin-mini-kpi {
+  min-width: 0;
+  max-width: 100%;
+  overflow: visible;
+  box-sizing: border-box;
+}
+
+.fin-dash-card strong,
+.fin-dash-card em,
+.fin-row-card,
+.fin-mini-kpi strong {
+  overflow-wrap: anywhere;
 }
 
 .fin-bank {
@@ -71,6 +100,21 @@
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+}
+
+.fin-table-desktop td.fin-est-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  min-width: 292px;
+}
+
+.fin-table-desktop td.fin-est-actions button {
+  flex: 0 0 auto;
+  padding: 8px 10px;
+  min-height: 36px;
 }
 
 .fin-bank-tools {
@@ -589,6 +633,11 @@
     box-shadow: 0 1px 2px rgba(15, 39, 68, 0.04);
     display: grid;
     gap: 6px;
+    width: 100%;
+    overflow: visible;
+  }
+  .fin-row-card .fin-est-actions {
+    flex-wrap: wrap;
   }
   .fin-row-card.is-late {
     background: #fff8f7;

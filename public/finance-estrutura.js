@@ -596,12 +596,21 @@
     const doMes = listaReceberDoMes();
     const rows = listaReceber();
     const hoje = core.hojeLocal();
-    const totalAberto = abertas.reduce((s, r) => core.round(s + api.saldo(r)), 0);
-    const totalVencido = abertas
+    const listaSemFiltroExtra =
+      !ui.busca.trim() &&
+      !ui.cliente &&
+      !ui.rpp &&
+      !ui.placa &&
+      (ui.situacao === "todos" || ui.situacao === "pendentes");
+    const conjuntoFaixa = listaSemFiltroExtra
+      ? rows.filter((r) => api && api.saldo(r) > 0.009)
+      : abertas;
+    const totalAberto = conjuntoFaixa.reduce((s, r) => core.round(s + api.saldo(r)), 0);
+    const totalVencido = conjuntoFaixa
       .filter((r) => vencimentoReceber(r) && vencimentoReceber(r) < hoje)
       .reduce((s, r) => core.round(s + api.saldo(r)), 0);
     const faturadoMes = doMes.reduce((s, r) => core.round(s + (api ? api.valorFaturado(r) : Number(r.valor || 0))), 0);
-    const pendentes = abertas.length;
+    const pendentes = conjuntoFaixa.length;
     const idsExibidos = rows.filter((r) => api && api.saldo(r) > 0.009).map((r) => String(r.id));
     const todosMarcados = idsExibidos.length > 0 && idsExibidos.every((id) => ui.loteReceber.has(id));
     const baseFiltro = listaReceberBase();
