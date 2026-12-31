@@ -265,6 +265,67 @@
     return (configs || []).find((c) => c && String(c.id) === String(id)) || null;
   }
 
+  function chaveCadastroRecorrente(c) {
+    return [
+      String((c && c.descricao) || "")
+        .trim()
+        .toLowerCase(),
+      String((c && c.fornecedor) || "")
+        .trim()
+        .toLowerCase(),
+      String((c && c.recorrencia) || "")
+        .trim()
+        .toLowerCase(),
+    ].join("|");
+  }
+
+  function cadastroRecorrenteDuplicado(lista, candidato, ignorarId) {
+    if (!candidato || candidato.ativo === false) return false;
+    const chave = chaveCadastroRecorrente(candidato);
+    return (lista || []).some(
+      (c) => c && c.ativo !== false && String(c.id) !== String(ignorarId || "") && chaveCadastroRecorrente(c) === chave
+    );
+  }
+
+  function valorRecorrenciaNoVencimento(config, modelo, vencimento) {
+    const atual = Number((config && config.valor != null ? config.valor : modelo && modelo.valor) || 0);
+    const desde = ymd(config && config.valor_vigente_desde);
+    const due = ymd(vencimento);
+    if (desde && due && due < desde) return Number((modelo && modelo.valor) || atual);
+    return atual;
+  }
+
+  function dataEfeitoProximoLancamento(payables, serieId, hoje, recorrencia, dia) {
+    const diaHoje = ymd(hoje) || hojeLocal();
+    const dues = (payables || [])
+      .filter((p) => p && String(p.serie_recorrencia_id) === String(serieId) && !p.cancelado)
+      .map((p) => ymd(p.data_vencimento))
+      .filter(Boolean)
+      .sort();
+    const futuro = dues.find((d) => d > diaHoje);
+    if (futuro) return futuro;
+    let cursor = dues[dues.length - 1] || diaHoje;
+    let passos = 0;
+    while (cursor && cursor <= diaHoje && passos < 48) {
+      const seguinte = proximoVencimentoRecorrente(cursor, recorrencia);
+      if (!seguinte || seguinte <= cursor) break;
+      cursor = seguinte;
+      passos += 1;
+    }
+    if (cursor && dia && recorrencia !== "semanal" && recorrencia !== "quinzenal") {
+      cursor = vencimentoNoDia(cursor, dia);
+    }
+    return cursor && cursor > diaHoje ? cursor : "";
+  }
+
+  function lancamentoRecebeValorNovo(p, efeitoDesde, hoje) {
+    if (!p || p.cancelado || despesaBaixada(p)) return false;
+    const due = ymd(p.data_vencimento);
+    const dia = ymd(hoje) || hojeLocal();
+    const desde = ymd(efeitoDesde);
+    return !!(due && desde && due > dia && due >= desde);
+  }
+
   function vencimentoNoDia(valor, dia) {
     const base = ymd(valor);
     if (!base) return "";
@@ -549,6 +610,11 @@
     configDaSerie,
     despesaBaixada,
     vencimentoNoDia,
+    chaveCadastroRecorrente,
+    cadastroRecorrenteDuplicado,
+    valorRecorrenciaNoVencimento,
+    dataEfeitoProximoLancamento,
+    lancamentoRecebeValorNovo,
     planoGeracaoDespesasFixas,
     movimentoRealizado,
     ehEntrada,

@@ -126,6 +126,40 @@ assert.strictEqual(api.planoGeracaoDespesasFixas(serieExcluida, "2026-12", [{ id
 assert.strictEqual(api.despesaBaixada({ status: "PAGO", valor: 10, valor_pago: 10 }), true);
 assert.strictEqual(api.despesaBaixada({ status: "EM_ABERTO", valor: 10, valor_pago: 0 }), false);
 assert.strictEqual(api.vencimentoNoDia("2026-02-10", 31), "2026-02-28");
+assert.strictEqual(
+  api.cadastroRecorrenteDuplicado(
+    [{ id: "a", ativo: true, descricao: "Aluguel 119", fornecedor: "", recorrencia: "mensal" }],
+    { descricao: " aluguel 119 ", fornecedor: null, recorrencia: "mensal", ativo: true },
+    ""
+  ),
+  true
+);
+assert.strictEqual(
+  api.cadastroRecorrenteDuplicado(
+    [{ id: "a", ativo: false, descricao: "Tim", fornecedor: "", recorrencia: "mensal" }],
+    { descricao: "Tim", fornecedor: "", recorrencia: "mensal", ativo: true },
+    ""
+  ),
+  false
+);
+assert.strictEqual(api.valorRecorrenciaNoVencimento({ valor: 2200, valor_vigente_desde: "2027-01-10" }, { valor: 2100 }, "2026-12-10"), 2100);
+assert.strictEqual(api.valorRecorrenciaNoVencimento({ valor: 2200, valor_vigente_desde: "2027-01-10" }, { valor: 2100 }, "2027-01-10"), 2200);
+assert.strictEqual(
+  api.dataEfeitoProximoLancamento(
+    [
+      { serie_recorrencia_id: "s1", data_vencimento: "2026-12-10", cancelado: false },
+      { serie_recorrencia_id: "s1", data_vencimento: "2027-01-10", cancelado: false },
+    ],
+    "s1",
+    "2026-12-31",
+    "mensal",
+    10
+  ),
+  "2027-01-10"
+);
+assert.strictEqual(api.lancamentoRecebeValorNovo({ status: "EM_ABERTO", valor: 100, valor_pago: 0, data_vencimento: "2027-01-10" }, "2027-01-10", "2026-12-31"), true);
+assert.strictEqual(api.lancamentoRecebeValorNovo({ status: "PAGO", valor: 100, valor_pago: 100, data_vencimento: "2027-01-10" }, "2027-01-10", "2026-12-31"), false);
+assert.strictEqual(api.lancamentoRecebeValorNovo({ status: "EM_ABERTO", valor: 100, valor_pago: 0, data_vencimento: "2026-12-10" }, "2026-12-01", "2026-12-31"), false);
 
 const patio = api.diariasAcumuladas(
   [{ status: "NO_PATIO", valor_diaria: 50, data_entrada: "2026-12-20T12:00:00" }],

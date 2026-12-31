@@ -917,6 +917,7 @@
       data_inicial: rows[0] ? rows[0].data_vencimento : "",
       data_final: "",
       ativo: true,
+      valor_vigente_desde: "",
     };
   }
 
@@ -983,6 +984,66 @@
       </div>`;
   }
 
+  function listaCadastroRecorrente() {
+    return (ui.extra.recorrencias || [])
+      .slice()
+      .sort((a, b) => String(a.descricao || "").localeCompare(String(b.descricao || ""), "pt-BR"));
+  }
+
+  function acoesCadastroRecorrente(c) {
+    const reativar =
+      c && c.ativo === false
+        ? `<button type="button" data-pagar-reativar="${esc(c.id)}">Reativar</button>`
+        : "";
+    return `<button type="button" class="fin-btn-icon" data-pagar-editar="${esc(c.id)}" aria-label="Editar cadastro" title="Editar">${iconeAcao("editar")}</button>
+      <button type="button" class="fin-btn-icon fin-btn-danger" data-pagar-apagar="${esc(c.id)}" aria-label="Apagar cadastro" title="Apagar">${iconeAcao("apagar")}</button>
+      ${reativar}`;
+  }
+
+  function tabelaCadastroRecorrente() {
+    const rows = listaCadastroRecorrente();
+    const vazio = `<div class="fin-empty">Nenhum cadastro de despesa recorrente.</div>`;
+    if (!rows.length) {
+      return `<div class="fin-cadastro-recorrente">${vazio}</div>`;
+    }
+    return `<div class="fin-cadastro-recorrente">
+      <div class="fin-est-table-wrap fin-table-desktop"><table class="fin-est-table"><thead><tr>
+        <th>Descrição</th><th>Fornecedor</th><th>Categoria</th><th class="fin-num">Valor</th><th>Periodicidade</th><th>Dia</th><th>Início</th><th>Fim</th><th>Situação</th><th>Ações</th>
+      </tr></thead><tbody>
+        ${rows
+          .map(
+            (c) => `<tr>
+              <td>${esc(c.descricao || "—")}</td>
+              <td>${esc(c.fornecedor || "—")}</td>
+              <td>${esc(c.payable_category || "—")}</td>
+              <td class="fin-num">${esc(core.money(c.valor))}</td>
+              <td>${esc(c.recorrencia || "—")}</td>
+              <td>${esc(c.dia_vencimento || "—")}</td>
+              <td>${esc(core.dataBr(c.data_inicial) || "—")}</td>
+              <td>${esc(c.data_final ? core.dataBr(c.data_final) : "—")}</td>
+              <td>${pill(c.ativo === false ? "Inativo" : "Ativo")}</td>
+              <td class="fin-est-actions">${acoesCadastroRecorrente(c)}</td>
+            </tr>`
+          )
+          .join("")}
+      </tbody></table></div>
+      <div class="fin-cards-mobile">
+        ${rows
+          .map(
+            (c) => `<article class="fin-row-card">
+              <header><strong>${esc(c.descricao || "Cadastro")}</strong>${pill(c.ativo === false ? "Inativo" : "Ativo")}</header>
+              <div class="fin-card-meta">${esc(c.fornecedor || "Sem fornecedor")} · ${esc(c.payable_category || "Sem categoria")}</div>
+              <div class="fin-card-meta">${esc(c.recorrencia || "—")} · dia ${esc(c.dia_vencimento || "—")}</div>
+              <div class="fin-card-meta">Início ${esc(core.dataBr(c.data_inicial) || "—")} · Fim ${esc(c.data_final ? core.dataBr(c.data_final) : "—")}</div>
+              <div class="fin-card-value">${esc(core.money(c.valor))}</div>
+              <div class="fin-est-actions">${acoesCadastroRecorrente(c)}</div>
+            </article>`
+          )
+          .join("")}
+      </div>
+    </div>`;
+  }
+
   function renderPagar() {
     const rows = listaPagar();
     const historico = listaPagarHistorico();
@@ -1018,7 +1079,10 @@
       ${filtroPago ? "" : resumoLotePagar()}
       ${filtroPago ? "" : tabelaPagar(rows, false)}
       <h3 class="fin-est-subtitle">Histórico das pagas</h3>
-      ${tabelaPagar(filtroPago ? rows : historico, true)}`;
+      ${tabelaPagar(filtroPago ? rows : historico, true)}
+      <h3 class="fin-est-subtitle">CADASTRO DE DESPESAS RECORRENTES</h3>
+      <div class="fin-est-note">O cadastro fica separado dos lançamentos. Conta paga, o Caixa e o histórico não mudam.</div>
+      ${tabelaCadastroRecorrente()}`;
   }
 
   function faixaCaixa() {
@@ -1638,6 +1702,17 @@
         if (tipo === "RECORRENTE" && core.RECORRENCIAS.indexOf(String(form.recorrencia.value || "")) < 0) {
           throw new Error("Escolha a periodicidade da despesa recorrente.");
         }
+        if (
+          tipo === "RECORRENTE" &&
+          core.cadastroRecorrenteDuplicado(ui.extra.recorrencias, {
+            descricao: form.descricao.value,
+            fornecedor: form.fornecedor.value,
+            recorrencia: form.recorrencia.value,
+            ativo: true,
+          })
+        ) {
+          throw new Error("Já existe um cadastro ativo com a mesma descrição, o mesmo fornecedor e a mesma periodicidade.");
+        }
         const total = Number(form.valor.value);
         const base = Math.floor((total / parcelas) * 100) / 100;
         for (let i = 0; i < parcelas; i += 1) {
@@ -1687,6 +1762,7 @@
             data_inicial: form.vencimento.value,
             data_final: null,
             ativo: true,
+            valor_vigente_desde: null,
           });
           if (erroCfg) throw erroCfg;
         }
@@ -1697,22 +1773,62 @@
         const periodicidade = String(form.recorrencia.value || "");
         if (!descricao) throw new Error("Informe a descrição.");
         if (core.RECORRENCIAS.indexOf(periodicidade) < 0) throw new Error("Escolha a periodicidade.");
+        const anterior = configDaSerieTela(serieId);
+        const valorNovo = Number(form.valor.value);
+        const valorMudou = core.round(valorNovo) !== core.round(anterior.valor);
+        const ativo = form.ativo.value === "1";
+        if (
+          ativo &&
+          core.cadastroRecorrenteDuplicado(
+            ui.extra.recorrencias,
+            { descricao, fornecedor: form.fornecedor.value, recorrencia: periodicidade, ativo: true },
+            serieId
+          )
+        ) {
+          throw new Error("Já existe um cadastro ativo com a mesma descrição, o mesmo fornecedor e a mesma periodicidade.");
+        }
+        let efeitoDesde = core.ymd(anterior.valor_vigente_desde) || null;
+        if (valorMudou) {
+          const efeito = String((form.efeito_valor && form.efeito_valor.value) || "");
+          if (efeito !== "proximo" && efeito !== "data") {
+            throw new Error("Escolha se o novo valor vale a partir do próximo lançamento ou de uma data.");
+          }
+          if (efeito === "data") {
+            efeitoDesde = core.ymd(form.valor_vigente_desde && form.valor_vigente_desde.value);
+            if (!efeitoDesde) throw new Error("Informe a data a partir da qual o novo valor vale.");
+          } else {
+            efeitoDesde = core.dataEfeitoProximoLancamento(
+              payables(),
+              serieId,
+              core.hojeLocal(),
+              periodicidade,
+              Number(form.dia_vencimento.value)
+            );
+            if (!efeitoDesde) throw new Error("Não foi possível identificar o próximo lançamento.");
+          }
+        }
         const cfg = {
           id: serieId,
           user_id: userId,
           descricao,
           fornecedor: form.fornecedor.value || null,
           payable_category: form.categoria.value || null,
-          valor: Number(form.valor.value),
+          valor: valorNovo,
           recorrencia: periodicidade,
           dia_vencimento: Number(form.dia_vencimento.value),
           data_inicial: form.data_inicial.value,
           data_final: form.data_final.value || null,
-          ativo: form.ativo.value === "1",
+          ativo,
+          valor_vigente_desde: efeitoDesde,
           updated_at: new Date().toISOString(),
         };
         const { error: erroCfg } = await client.from("payable_recorrencias").upsert(cfg);
-        if (erroCfg) throw erroCfg;
+        if (erroCfg) {
+          if (String(erroCfg.code || "") === "23505" || /duplicate|unique/i.test(String(erroCfg.message || ""))) {
+            throw new Error("Já existe um cadastro ativo com a mesma descrição, o mesmo fornecedor e a mesma periodicidade.");
+          }
+          throw erroCfg;
+        }
         const hoje = core.hojeLocal();
         const rows = serieDaDespesa(serieId);
         const ocupados = new Set(rows.map((p) => core.ymd(p.data_vencimento)).filter(Boolean));
@@ -1722,9 +1838,9 @@
             descricao: descricaoComTexto(p.descricao, descricao),
             fornecedor: cfg.fornecedor,
             payable_category: cfg.payable_category,
-            valor: cfg.valor,
             recorrencia: cfg.recorrencia,
           };
+          if (valorMudou && core.lancamentoRecebeValorNovo(p, efeitoDesde, hoje)) patch.valor = cfg.valor;
           const due = core.ymd(p.data_vencimento);
           if (due && due > hoje && cfg.dia_vencimento && cfg.recorrencia !== "semanal" && cfg.recorrencia !== "quinzenal") {
             const novo = core.vencimentoNoDia(due, cfg.dia_vencimento);
@@ -2341,6 +2457,8 @@
          <label>Fornecedor</label><input name="fornecedor" value="${esc(cfg.fornecedor || "")}">
          <label>Categoria</label><select name="categoria">${cats.map((c) => `<option ${c.nome === cfg.payable_category ? "selected" : ""}>${esc(c.nome)}</option>`).join("")}</select>
          <label>Valor</label><input name="valor" type="number" min="0.01" step="0.01" value="${esc(cfg.valor || "")}" required>
+         <label>Se o valor mudar</label><select name="efeito_valor"><option value="">Escolha se o valor mudar</option><option value="proximo">A partir do próximo lançamento</option><option value="data">A partir de uma data</option></select>
+         <label>Data do novo valor</label><input name="valor_vigente_desde" type="date" value="${esc(core.ymd(cfg.valor_vigente_desde))}">
          <label>Periodicidade</label><select name="recorrencia">${opcoes}</select>
          <label>Dia do vencimento</label><input name="dia_vencimento" type="number" min="1" max="31" value="${esc(cfg.dia_vencimento || 1)}" required>
          <label>Data inicial</label><input name="data_inicial" type="date" value="${esc(core.ymd(cfg.data_inicial))}" required>
@@ -2348,6 +2466,31 @@
          <label>Situação</label><select name="ativo"><option value="1" ${cfg.ativo !== false ? "selected" : ""}>Ativo</option><option value="0" ${cfg.ativo === false ? "selected" : ""}>Inativo</option></select>`,
         "editar-recorrencia"
       );
+      return;
+    }
+    if (t.dataset.pagarReativar) {
+      const serieId = t.dataset.pagarReativar;
+      const cfg = configDaSerieTela(serieId);
+      if (core.cadastroRecorrenteDuplicado(ui.extra.recorrencias, { ...cfg, ativo: true }, serieId)) {
+        alert("Já existe um cadastro ativo com a mesma descrição, o mesmo fornecedor e a mesma periodicidade.");
+        return;
+      }
+      if (!confirm("Reativar este cadastro? Lançamento cancelado não será recriado.")) return;
+      const { error } = await sb()
+        .from("payable_recorrencias")
+        .update({ ativo: true, updated_at: new Date().toISOString() })
+        .eq("id", serieId)
+        .eq("user_id", uid());
+      if (error) {
+        alert(
+          String(error.code || "") === "23505" || /duplicate|unique/i.test(String(error.message || ""))
+            ? "Já existe um cadastro ativo com a mesma descrição, o mesmo fornecedor e a mesma periodicidade."
+            : error.message
+        );
+        return;
+      }
+      await historico("payable", serieId, "reativar_recorrencia", { serie: serieId });
+      await recarregar();
       return;
     }
     if (t.dataset.pagarApagar) {

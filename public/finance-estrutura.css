@@ -549,6 +549,14 @@
   font-size: 1rem;
 }
 
+.fin-cadastro-recorrente {
+  margin-top: 8px;
+}
+
+.fin-cadastro-recorrente .fin-est-table td.fin-est-actions {
+  min-width: 0;
+}
+
 #finEstruturaRoot .fin-est-link {
   border: 0 !important;
   background: transparent !important;
