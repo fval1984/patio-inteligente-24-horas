@@ -358,7 +358,7 @@
     const despesasPagas = cash()
       .filter((m) => core.movimentoRealizado(m) && !core.ehEntrada(m) && !core.ehTransferencia(m) && !m.estorno_de && core.dentro(m.data_movimento, p))
       .reduce((s, m) => core.round(s + Number(m.valor || 0)), 0);
-    const despesasPagar = pags.reduce((s, x) => core.round(s + core.saldoPagar(x)), 0);
+    const despesasPagar = core.indicadoresContasPagar(pags).geral;
     const saldo = cash().reduce((s, m) => {
       if (!core.movimentoRealizado(m)) return s;
       return core.round(s + (core.ehEntrada(m) ? Number(m.valor || 0) : -Number(m.valor || 0)));
@@ -505,8 +505,9 @@
 
   function listaPagarAberta() {
     const q = ui.busca.trim().toLowerCase();
+    const mes = core.mesAtualLocal();
     return payables()
-      .filter((p) => !p.cancelado && core.saldoPagar(p) > 0.009)
+      .filter((p) => core.despesaVisivelContasPagar(p, mes))
       .filter((p) => {
         if (!q) return true;
         return `${p.fornecedor || ""} ${core.textoLimpo(p.descricao)} ${p.payable_category || ""}`.toLowerCase().includes(q);
@@ -532,7 +533,7 @@
 
   function renderPagar() {
     const rows = listaPagarAberta();
-    const total = rows.reduce((s, p) => core.round(s + core.saldoPagar(p)), 0);
+    const ind = core.indicadoresContasPagar(payables());
     const idsExibidos = rows.map((p) => String(p.id));
     const todosMarcados = idsExibidos.length > 0 && idsExibidos.every((id) => ui.lotePagar.has(id));
     return `<div class="fin-est-toolbar">
@@ -540,7 +541,12 @@
         <button type="button" data-est-acao="nova-despesa">Nova despesa</button>
         <button type="button" data-est-acao="gerar-recorrente">Gerar recorrentes do mês</button>
       </div>
-      <div class="fin-est-note">Total a pagar: <strong>${esc(core.money(total))}</strong></div>
+      <div class="fin-est-kpis fin-est-pagar-kpis">
+        <div class="fin-est-kpi"><span>Total a pagar no mês atual</span><strong>${esc(core.money(ind.mesAtual))}</strong></div>
+        <div class="fin-est-kpi"><span>Total em atraso</span><strong>${esc(core.money(ind.atraso))}</strong></div>
+        <div class="fin-est-kpi"><span>Total geral em aberto</span><strong>${esc(core.money(ind.geral))}</strong></div>
+      </div>
+      <div class="fin-est-note">Despesas fixas do mês atual e despesas não pagas dos meses anteriores. Meses futuros ficam fora desta lista e destes totais.</div>
       ${resumoLotePagar()}
       <div class="fin-est-table-wrap"><table class="fin-est-table"><thead><tr>
         <th><input type="checkbox" data-pagar-sel-todos ${todosMarcados ? "checked" : ""} aria-label="Marcar ou desmarcar as contas a pagar"></th>
@@ -1610,37 +1616,16 @@
       return;
     }
     if (t.dataset.estAcao === "gerar-recorrente") {
-      const mes = core.hojeLocal().slice(0, 7);
-      const modelos = payables().filter((p) => String(p.tipo) === "RECORRENTE" && !p.cancelado);
-      const vistos = new Set();
-      for (const modelo of modelos) {
-        const chaveRec = `${core.textoLimpo(modelo.descricao)}|${modelo.fornecedor || ""}`;
-        if (vistos.has(chaveRec)) continue;
-        vistos.add(chaveRec);
-        const jaExiste = payables().some((p) => `${core.textoLimpo(p.descricao)}|${p.fornecedor || ""}` === chaveRec && String(p.data_vencimento || "").slice(0, 7) === mes);
-        if (jaExiste) continue;
-        const dia = String(modelo.data_vencimento || core.hojeLocal()).slice(8, 10) || "10";
-        const { error } = await sb().from("payables").insert({
-          user_id: uid(),
-          tipo: "RECORRENTE",
-          descricao: modelo.descricao,
-          fornecedor: modelo.fornecedor || null,
-          payable_category: modelo.payable_category || null,
-          centro_custo: modelo.centro_custo || null,
-          valor: modelo.valor,
-          valor_pago: 0,
-          status: "EM_ABERTO",
-          data_lancamento: core.hojeLocal(),
-          data_vencimento: `${mes}-${dia}`,
-          observacoes: modelo.observacoes || null,
-          cancelado: false,
-        });
-        if (error) {
-          alert(error.message);
-          return;
-        }
+      if (typeof window.ensureDespesasFixasAteMes !== "function") {
+        alert("Não foi possível gerar as despesas fixas agora.");
+        return;
       }
-      await historico("payable", null, "recorrentes_mes", { mes });
+      const created = await window.ensureDespesasFixasAteMes(core.mesAtualLocal());
+      if (created?.error) {
+        alert(created.error);
+        return;
+      }
+      await historico("payable", null, "recorrentes_mes", { mes: core.mesAtualLocal(), created: created?.created || 0 });
       await recarregar();
       return;
     }

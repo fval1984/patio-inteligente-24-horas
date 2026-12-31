@@ -58,6 +58,35 @@ assert.strictEqual(api.mapearAba("entradas"), "receber");
 assert.strictEqual(api.mapearAba("saidas"), "pagar");
 assert.strictEqual(api.mapearAba("aguardando"), "");
 
+const pagarAberto = [
+  { id: "a", tipo: "RECORRENTE", status: "EM_ABERTO", valor: 100, valor_pago: 0, data_vencimento: "2026-11-10", descricao: "Aluguel" },
+  { id: "b", tipo: "RECORRENTE", status: "EM_ABERTO", valor: 50, valor_pago: 0, data_vencimento: "2026-12-20", descricao: "Aluguel" },
+  { id: "c", tipo: "RECORRENTE", status: "EM_ABERTO", valor: 80, valor_pago: 0, data_vencimento: "2027-01-10", descricao: "Aluguel" },
+  { id: "d", tipo: "RECORRENTE", status: "PAGO", valor: 100, valor_pago: 100, data_vencimento: "2026-10-10", descricao: "Aluguel" },
+];
+const indPagar = api.indicadoresContasPagar(pagarAberto, "2026-12", "2026-12-31");
+assert.strictEqual(indPagar.mesAtual, 50);
+assert.strictEqual(indPagar.atraso, 150);
+assert.strictEqual(indPagar.geral, 150);
+assert.strictEqual(api.despesaVisivelContasPagar(pagarAberto[2], "2026-12"), false);
+const plano = api.planoGeracaoDespesasFixas(
+  [{ tipo: "RECORRENTE", valor: 50, data_vencimento: "2026-11-20", descricao: "Internet", cancelado: false }],
+  "2026-12"
+);
+assert.deepStrictEqual(plano.map((item) => item.ym), ["2026-12"]);
+const planoParado = api.planoGeracaoDespesasFixas(
+  [{ tipo: "RECORRENTE", valor: 50, data_vencimento: "2026-06-20", descricao: "Internet", cancelado: false }],
+  "2026-12"
+);
+assert.strictEqual(planoParado.length, 0);
+const serieCompleta = [
+  { tipo: "RECORRENTE", status: "PAGO", valor: 100, valor_pago: 100, data_vencimento: "2026-10-10", descricao: "Aluguel 106" },
+  { tipo: "RECORRENTE", status: "EM_ABERTO", valor: 100, valor_pago: 0, data_vencimento: "2026-11-10", descricao: "Aluguel 106" },
+  { tipo: "RECORRENTE", status: "EM_ABERTO", valor: 100, valor_pago: 0, data_vencimento: "2026-12-10", descricao: "Aluguel 106" },
+  { tipo: "RECORRENTE", status: "EM_ABERTO", valor: 100, valor_pago: 0, data_vencimento: "2027-01-10", descricao: "Aluguel 106" },
+];
+assert.strictEqual(api.planoGeracaoDespesasFixas(serieCompleta, "2026-12").length, 0);
+
 const patio = api.diariasAcumuladas(
   [{ status: "NO_PATIO", valor_diaria: 50, data_entrada: "2026-12-20T12:00:00" }],
   new Date("2026-12-22T12:00:00")

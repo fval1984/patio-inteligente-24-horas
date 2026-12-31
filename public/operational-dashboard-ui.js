@@ -395,11 +395,13 @@
           : Math.max(1, Math.ceil((Date.now() - new Date(v.data_entrada).getTime()) / 86400000));
       return s + dias * diaria;
     }, 0);
-    const aPagar = (data.payables || []).reduce((s, p) => {
-      if (p.cancelado) return s;
-      const pago = Number(p.valor_pago || 0) || (String(p.status || "").toUpperCase() === "PAGO" ? Number(p.valor || 0) : 0);
-      return s + Math.max(0, Number(p.valor || 0) - pago);
-    }, 0);
+    const aPagar = global.financeEstruturaCore && typeof global.financeEstruturaCore.indicadoresContasPagar === "function"
+      ? global.financeEstruturaCore.indicadoresContasPagar(data.payables || []).geral
+      : (data.payables || []).reduce((s, p) => {
+          if (p.cancelado) return s;
+          const pago = Number(p.valor_pago || 0) || (String(p.status || "").toUpperCase() === "PAGO" ? Number(p.valor || 0) : 0);
+          return s + Math.max(0, Number(p.valor || 0) - pago);
+        }, 0);
     const saldo = (data.cash || []).reduce((s, mov) => {
       if (mov.estornado || mov.estorno_de || mov.excluir_do_saldo === true || mov.aprovado_caixa === false) return s;
       const val = Number(mov.valor || 0);

@@ -723,11 +723,13 @@
       if (global.cadernetaSituacao && typeof global.cadernetaSituacao.saldo === "function") return s + Number(global.cadernetaSituacao.saldo(r) || 0);
       return s + Math.max(0, Number(r.valor || 0) - Number(r.valor_recebido || 0));
     }, 0);
-    const aPagarTotal = (data.payables || []).reduce((s, p) => {
-      if (p.cancelado) return s;
-      const pago = Number(p.valor_pago || 0) || (String(p.status || "").toUpperCase() === "PAGO" ? Number(p.valor || 0) : 0);
-      return s + Math.max(0, Number(p.valor || 0) - pago);
-    }, 0);
+    const aPagarTotal = global.financeEstruturaCore && typeof global.financeEstruturaCore.indicadoresContasPagar === "function"
+      ? global.financeEstruturaCore.indicadoresContasPagar(data.payables || []).geral
+      : (data.payables || []).reduce((s, p) => {
+          if (p.cancelado) return s;
+          const pago = Number(p.valor_pago || 0) || (String(p.status || "").toUpperCase() === "PAGO" ? Number(p.valor || 0) : 0);
+          return s + Math.max(0, Number(p.valor || 0) - pago);
+        }, 0);
     const saldoCaixa = cash.reduce((s, mov) => {
       if (mov.estornado || mov.estorno_de || mov.excluir_do_saldo === true || mov.aprovado_caixa === false) return s;
       const val = Number(mov.valor || 0);

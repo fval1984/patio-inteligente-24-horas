@@ -128,6 +128,110 @@
     return round(Math.max(0, round(p && p.valor) - valorPago(p)));
   }
 
+  function ehDespesaFixa(p) {
+    if (!p) return false;
+    if (String(p.tipo || "").toUpperCase() === "RECORRENTE") return true;
+    return /"modo"\s*:\s*"RECORRENTE"/i.test(String(p.descricao || ""));
+  }
+
+  function competenciaDespesa(p) {
+    const due = ymd(p && p.data_vencimento);
+    return due ? due.slice(0, 7) : "";
+  }
+
+  function mesAtualLocal(now) {
+    return hojeLocal(now).slice(0, 7);
+  }
+
+  function proximoMesYm(ym) {
+    const [y, m] = String(ym || "").split("-").map(Number);
+    if (!y || !m) return "";
+    const d = new Date(y, m, 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  }
+
+  function vencimentoNoMes(modelo, ym) {
+    const day = Number(String((modelo && modelo.data_vencimento) || "").slice(8, 10) || 10);
+    const [y, m] = String(ym || "").split("-").map(Number);
+    if (!y || !m) return "";
+    const last = new Date(y, m, 0).getDate();
+    const d = Math.min(Math.max(1, day || 10), last);
+    return `${ym}-${String(d).padStart(2, "0")}`;
+  }
+
+  function chaveSerieDespesaFixa(p) {
+    const desc = textoLimpo(p && p.descricao)
+      .trim()
+      .toLowerCase();
+    const forn = String((p && p.fornecedor) || "")
+      .trim()
+      .toLowerCase();
+    const valor = round(p && p.valor).toFixed(2);
+    const dia = String((p && p.data_vencimento) || "").slice(8, 10);
+    return [desc, forn, valor, dia].join("|");
+  }
+
+  function despesaFixaFutura(p, ym) {
+    if (!ehDespesaFixa(p)) return false;
+    const mes = competenciaDespesa(p);
+    const atual = ym || mesAtualLocal();
+    return !!(mes && atual && mes > atual);
+  }
+
+  function despesaVisivelContasPagar(p, ym) {
+    if (!p || p.cancelado) return false;
+    if (saldoPagar(p) <= 0.009) return false;
+    return !despesaFixaFutura(p, ym);
+  }
+
+  function indicadoresContasPagar(payables, ym, hoje) {
+    const mes = ym || mesAtualLocal();
+    const dia = hoje || hojeLocal();
+    let mesAtual = 0;
+    let atraso = 0;
+    let geral = 0;
+    (payables || []).forEach((p) => {
+      if (!despesaVisivelContasPagar(p, mes)) return;
+      const saldo = saldoPagar(p);
+      geral = round(geral + saldo);
+      const comp = competenciaDespesa(p);
+      if (!comp || comp === mes) mesAtual = round(mesAtual + saldo);
+      const due = ymd(p.data_vencimento);
+      if (due && due < dia) atraso = round(atraso + saldo);
+    });
+    return { mesAtual, atraso, geral };
+  }
+
+  function planoGeracaoDespesasFixas(payables, ymAtual) {
+    const atual = ymAtual || mesAtualLocal();
+    const series = new Map();
+    (payables || []).forEach((p) => {
+      if (!p || p.cancelado || !ehDespesaFixa(p)) return;
+      const key = chaveSerieDespesaFixa(p);
+      if (!series.has(key)) series.set(key, []);
+      series.get(key).push(p);
+    });
+    const plano = [];
+    series.forEach((records) => {
+      const comVenc = records
+        .filter((p) => competenciaDespesa(p))
+        .sort((a, b) => String(a.data_vencimento || "").localeCompare(String(b.data_vencimento || "")));
+      if (!comVenc.length) return;
+      const existentes = new Set(comVenc.map(competenciaDespesa));
+      const anterior = (() => {
+        const [y, m] = atual.split("-").map(Number);
+        const d = new Date(y, m - 2, 1);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      })();
+      const ativa = [...existentes].some((mes) => mes === atual || mes === anterior || mes > atual);
+      if (!ativa || existentes.has(atual)) return;
+      const modelo =
+        [...comVenc].reverse().find((p) => competenciaDespesa(p) <= atual) || comVenc[comVenc.length - 1];
+      plano.push({ modelo, ym: atual, vencimento: vencimentoNoMes(modelo, atual) });
+    });
+    return plano;
+  }
+
   function movimentoRealizado(m) {
     if (!m) return false;
     if (m.excluir_do_saldo === true) return false;
@@ -327,6 +431,14 @@
     situacaoPagar,
     valorPago,
     saldoPagar,
+    ehDespesaFixa,
+    competenciaDespesa,
+    mesAtualLocal,
+    chaveSerieDespesaFixa,
+    despesaFixaFutura,
+    despesaVisivelContasPagar,
+    indicadoresContasPagar,
+    planoGeracaoDespesasFixas,
     movimentoRealizado,
     ehEntrada,
     ehTransferencia,

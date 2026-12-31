@@ -83,6 +83,10 @@
   font-size: 0.82rem;
 }
 
+.fin-est-pagar-kpis .fin-est-kpi {
+  cursor: default;
+}
+
 #finEstruturaRoot .fin-est-kpi strong {
   display: block;
   margin-top: 6px;
