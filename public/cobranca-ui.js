@@ -39,8 +39,19 @@
       clientKey: "",
       busca: "",
       nome: "",
+      nomeFantasia: "",
       documento: "",
       contato: "",
+      endereco: "",
+      numero: "",
+      complemento: "",
+      bairro: "",
+      cidade: "",
+      estado: "",
+      cep: "",
+      telefone: "",
+      email: "",
+      contatoOrigem: null,
       salvar: false,
       vencimento: "",
       origem: "financeiro",
@@ -303,6 +314,28 @@
     `;
   }
 
+  function destinatarioLines(doc) {
+    const dest = doc?.destinatario || {};
+    const lines = [];
+    if (dest.nomeFantasia) lines.push(`Nome fantasia: ${dest.nomeFantasia}`);
+    if (dest.documento) lines.push(`CPF/CNPJ: ${dest.documento}`);
+    const endereco = [dest.endereco, dest.numero, dest.complemento].filter(Boolean).join(", ");
+    const local = [dest.bairro, dest.cidade, dest.estado].filter(Boolean).join(" · ");
+    if (endereco) lines.push(`Endereço: ${endereco}`);
+    if (local) lines.push(local);
+    if (dest.cep) lines.push(`CEP: ${dest.cep}`);
+    if (dest.telefone) lines.push(`Telefone: ${dest.telefone}`);
+    if (dest.email) lines.push(`E-mail: ${dest.email}`);
+    if (!dest.telefone && !dest.email && dest.contato) lines.push(`Contato: ${dest.contato}`);
+    return lines;
+  }
+
+  function destinatarioHtml(doc) {
+    return destinatarioLines(doc)
+      .map((line) => `<p>${esc(line)}</p>`)
+      .join("");
+  }
+
   function paperHtml(doc) {
     const rows = (doc.lines || [])
       .map(
@@ -325,6 +358,7 @@
       <h1>COBRANÇA Nº ${esc(num)}</h1>
       <div class="cob-preview-meta">
         <p><strong>Cliente:</strong> ${esc(doc.parceiroNome)}</p>
+        ${destinatarioHtml(doc)}
         <p><strong>Tipo:</strong> ${esc(doc.parceiroTipo)}</p>
         <p><strong>Data de emissão:</strong> ${esc(doc.dataEmissao)}</p>
         <p><strong>Período da cobrança:</strong> ${esc(doc.periodoLabel)}</p>
@@ -388,6 +422,22 @@
       total: sums.total,
       geradoEm,
       vencimento: extra?.vencimento || compose.client?.vencimento || "",
+      destinatario: compose.client
+        ? {
+            nomeFantasia: compose.client.nomeFantasia || "",
+            documento: compose.client.documento || "",
+            endereco: compose.client.endereco || "",
+            numero: compose.client.numero || "",
+            complemento: compose.client.complemento || "",
+            bairro: compose.client.bairro || "",
+            cidade: compose.client.cidade || "",
+            estado: compose.client.estado || "",
+            cep: compose.client.cep || "",
+            telefone: compose.client.telefone || "",
+            email: compose.client.email || "",
+            contato: compose.client.contato || "",
+          }
+        : null,
       abatimentos: (lines || []).reduce((s, l) => s + Number(l.abatimento || 0), 0),
       lines,
       cobrancaId: extra?.id || null,
@@ -547,6 +597,7 @@
     pdf.setFont("helvetica", "normal");
     const meta = [
       `Cliente: ${doc.parceiroNome}`,
+      ...destinatarioLines(doc),
       `Tipo: ${doc.parceiroTipo}`,
       `Data de emissão: ${doc.dataEmissao}`,
       `Período da cobrança: ${doc.periodoLabel}`,
@@ -806,6 +857,14 @@
       void openDetalhe(openCharge.getAttribute("data-cob-open-charge"));
       return;
     }
+    const contactBtn = e.target.closest("[data-cob-contact]");
+    if (contactBtn) {
+      captureCompose();
+      const found = svc().billingContactByKey(contactBtn.getAttribute("data-cob-contact"));
+      if (found) applyBillingContact(found);
+      render();
+      return;
+    }
     if (e.target.closest("[data-cob-compose-go]")) {
       goComposePreview();
       return;
@@ -1008,7 +1067,22 @@
       }
       return;
     }
-    if (e.target.id === "cobAvulsoNome" || e.target.id === "cobAvulsoDoc" || e.target.id === "cobAvulsoContato" || e.target.id === "cobAvulsoSalvar") {
+    if (
+      e.target.id === "cobAvulsoNome" ||
+      e.target.id === "cobFatFantasia" ||
+      e.target.id === "cobAvulsoDoc" ||
+      e.target.id === "cobFatEndereco" ||
+      e.target.id === "cobFatNumero" ||
+      e.target.id === "cobFatComplemento" ||
+      e.target.id === "cobFatBairro" ||
+      e.target.id === "cobFatCidade" ||
+      e.target.id === "cobFatEstado" ||
+      e.target.id === "cobFatCep" ||
+      e.target.id === "cobFatTelefone" ||
+      e.target.id === "cobFatEmail" ||
+      e.target.id === "cobAvulsoContato" ||
+      e.target.id === "cobAvulsoSalvar"
+    ) {
       captureCompose();
       return;
     }
@@ -1033,24 +1107,85 @@
     if (sel) compose.clientKey = sel.value;
     const nome = document.getElementById("cobAvulsoNome");
     if (nome) compose.nome = nome.value;
+    const fantasia = document.getElementById("cobFatFantasia");
+    if (fantasia) compose.nomeFantasia = fantasia.value;
     const doc = document.getElementById("cobAvulsoDoc");
     if (doc) compose.documento = doc.value;
+    const endereco = document.getElementById("cobFatEndereco");
+    if (endereco) compose.endereco = endereco.value;
+    const numero = document.getElementById("cobFatNumero");
+    if (numero) compose.numero = numero.value;
+    const complemento = document.getElementById("cobFatComplemento");
+    if (complemento) compose.complemento = complemento.value;
+    const bairro = document.getElementById("cobFatBairro");
+    if (bairro) compose.bairro = bairro.value;
+    const cidade = document.getElementById("cobFatCidade");
+    if (cidade) compose.cidade = cidade.value;
+    const estado = document.getElementById("cobFatEstado");
+    if (estado) compose.estado = estado.value;
+    const cep = document.getElementById("cobFatCep");
+    if (cep) compose.cep = cep.value;
+    const telefone = document.getElementById("cobFatTelefone");
+    if (telefone) compose.telefone = telefone.value;
+    const email = document.getElementById("cobFatEmail");
+    if (email) compose.email = email.value;
     const contato = document.getElementById("cobAvulsoContato");
     if (contato) compose.contato = contato.value;
+    compose.contato = svc().formatBillingContato(compose.telefone, compose.email, compose.contato);
     const salvar = document.getElementById("cobAvulsoSalvar");
     if (salvar) compose.salvar = !!salvar.checked;
     const venc = document.getElementById("cobVencimento");
     if (venc) compose.vencimento = venc.value;
   }
 
+  function formDestinatario() {
+    const telefone = String(compose.telefone || "").trim();
+    const email = String(compose.email || "").trim();
+    return {
+      nome: String(compose.nome || "").trim(),
+      nomeFantasia: String(compose.nomeFantasia || "").trim(),
+      documento: String(compose.documento || "").trim(),
+      endereco: String(compose.endereco || "").trim(),
+      numero: String(compose.numero || "").trim(),
+      complemento: String(compose.complemento || "").trim(),
+      bairro: String(compose.bairro || "").trim(),
+      cidade: String(compose.cidade || "").trim(),
+      estado: String(compose.estado || "").trim(),
+      cep: String(compose.cep || "").trim(),
+      telefone,
+      email,
+      contato: svc().formatBillingContato(telefone, email, compose.contato),
+    };
+  }
+
+  function applyBillingContact(contact) {
+    const snap = svc().snapshotBillingContact(contact);
+    if (!snap) return;
+    compose.clientKey = snap.key;
+    compose.contatoOrigem = snap;
+    compose.nome = snap.nome;
+    compose.nomeFantasia = snap.nomeFantasia;
+    compose.documento = snap.documento;
+    compose.endereco = snap.endereco;
+    compose.numero = snap.numero;
+    compose.complemento = snap.complemento;
+    compose.bairro = snap.bairro;
+    compose.cidade = snap.cidade;
+    compose.estado = snap.estado;
+    compose.cep = snap.cep;
+    compose.telefone = snap.telefone;
+    compose.email = snap.email;
+    compose.contato = svc().formatBillingContato(snap.telefone, snap.email, "");
+    compose.modo = "cadastrado";
+    compose.salvar = false;
+  }
+
   function clientFromCompose() {
+    const dest = formDestinatario();
     if (compose.modo === "avulso") {
-      const nome = String(compose.nome || "").trim();
       return {
         modo: "avulso",
-        nome,
-        documento: String(compose.documento || "").trim(),
-        contato: String(compose.contato || "").trim(),
+        ...dest,
         tipoLabel: "Cliente avulso",
         salvar: !!compose.salvar,
         origem: compose.origem || "financeiro",
@@ -1058,33 +1193,36 @@
         subject: { kind: "avulso", id: null },
       };
     }
-    const found = svc().clientCatalog().find((c) => c.key === compose.clientKey);
-    if (!found) return null;
+    const found = svc().billingContactByKey(compose.clientKey);
+    if (!found && !dest.nome) return null;
+    const kind = found?.kind;
+    const linked = kind === "partner" || kind === "advocacy_office" || kind === "finance_contact";
     return {
-      modo: "cadastrado",
-      nome: found.nome,
-      documento: found.documento || "",
-      contato: found.contato || "",
-      tipoLabel: found.tipoLabel,
+      modo: found ? "cadastrado" : "avulso",
+      ...dest,
+      nome: dest.nome || found?.nome || "",
+      tipoLabel: found?.tipoLabel || "Cliente avulso",
       salvar: false,
       origem: compose.origem || "financeiro",
       vencimento: compose.vencimento || "",
-      subject: { kind: found.kind, id: found.id },
+      subject: linked ? { kind: found.kind, id: found.id } : { kind: "avulso", id: null },
     };
   }
 
   function renderCompose(el) {
-    const catalog = svc().clientCatalog().filter((c) => {
-      const q = String(compose.busca || "").trim().toLowerCase();
-      if (!q) return true;
-      return `${c.nome} ${c.documento} ${c.tipoLabel}`.toLowerCase().includes(q);
-    });
-    const options = catalog
-      .map(
-        (c) =>
-          `<option value="${esc(c.key)}"${c.key === compose.clientKey ? " selected" : ""}>${esc(c.nome)} · ${esc(c.tipoLabel)}</option>`
-      )
-      .join("");
+    const catalog = svc().searchBillingContacts(compose.busca);
+    const results = catalog.length
+      ? catalog
+          .map((c) => {
+            const selected = c.key === compose.clientKey ? " is-on" : "";
+            const detalhe = [c.nomeFantasia, c.documento, c.telefone].filter(Boolean).join(" · ");
+            return `<button type="button" class="cob-contact-item${selected}" data-cob-contact="${esc(c.key)}" role="option" aria-selected="${c.key === compose.clientKey ? "true" : "false"}">
+              <strong>${esc(c.nome)}</strong>
+              <span>${esc(c.tipoLabel)}${detalhe ? " · " + esc(detalhe) : ""}</span>
+            </button>`;
+          })
+          .join("")
+      : `<p class="cob-empty">Nenhum contato cadastrado encontrado.</p>`;
     const lines = svc().billableLines();
     const chosen = lines.filter((l) => compose.selected.has(l.receivableId));
     const total = chosen.reduce((s, l) => s + svc().saldoAposAbatimento(l.valor, l.abatimento), 0);
@@ -1117,19 +1255,43 @@
         <label><input type="radio" name="cobClienteModo" value="cadastrado" ${avulso ? "" : "checked"} /> Cliente cadastrado</label>
         <label><input type="radio" name="cobClienteModo" value="avulso" ${avulso ? "checked" : ""} /> Informar cliente na hora</label>
       </div>
-      ${
-        avulso
-          ? `<div class="cob-form">
-              <label>Nome ou razão social<input id="cobAvulsoNome" type="text" value="${esc(compose.nome)}" autocomplete="name" /></label>
-              <label>CPF ou CNPJ<input id="cobAvulsoDoc" type="text" value="${esc(compose.documento)}" inputmode="numeric" /></label>
-              <label>Contato<input id="cobAvulsoContato" type="text" value="${esc(compose.contato)}" /></label>
-              <label class="cob-checkline"><input id="cobAvulsoSalvar" type="checkbox" ${compose.salvar ? "checked" : ""} /> Salvar este cliente para futuras cobranças</label>
-            </div>`
-          : `<div class="cob-form">
-              <label>Buscar cliente<input id="cobClienteBusca" type="search" value="${esc(compose.busca)}" placeholder="Nome, documento ou tipo" /></label>
-              <label>Cliente<select id="cobClienteSelect"><option value="">Selecione</option>${options}</select></label>
-            </div>`
-      }
+      <div class="cob-contact-search">
+        <label for="cobClienteBusca">BUSCAR CONTATO CADASTRADO</label>
+        <div class="cob-contact-search-field">
+          <span class="cob-contact-search-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="7"></circle>
+              <path d="M20 20l-3.5-3.5"></path>
+            </svg>
+          </span>
+          <input id="cobClienteBusca" type="search" value="${esc(compose.busca)}" placeholder="Nome, razão social, fantasia, CPF/CNPJ ou telefone" autocomplete="off" />
+        </div>
+        <div class="cob-contact-results" role="listbox" aria-label="Contatos cadastrados">${results}</div>
+        ${
+          compose.clientKey
+            ? `<p class="cob-sub">Contato selecionado. Os dados abaixo podem ser editados e valem só para este documento.</p>`
+            : `<p class="cob-sub">Selecione um contato da lista ou preencha os dados manualmente.</p>`
+        }
+      </div>
+      <div class="cob-form">
+        <label>Nome ou razão social<input id="cobAvulsoNome" type="text" value="${esc(compose.nome)}" autocomplete="name" /></label>
+        <label>Nome fantasia<input id="cobFatFantasia" type="text" value="${esc(compose.nomeFantasia)}" /></label>
+        <label>CPF ou CNPJ<input id="cobAvulsoDoc" type="text" value="${esc(compose.documento)}" inputmode="numeric" /></label>
+        <label>Endereço<input id="cobFatEndereco" type="text" value="${esc(compose.endereco)}" autocomplete="street-address" /></label>
+        <label>Número<input id="cobFatNumero" type="text" value="${esc(compose.numero)}" /></label>
+        <label>Complemento<input id="cobFatComplemento" type="text" value="${esc(compose.complemento)}" /></label>
+        <label>Bairro<input id="cobFatBairro" type="text" value="${esc(compose.bairro)}" /></label>
+        <label>Cidade<input id="cobFatCidade" type="text" value="${esc(compose.cidade)}" /></label>
+        <label>Estado<input id="cobFatEstado" type="text" value="${esc(compose.estado)}" maxlength="2" /></label>
+        <label>CEP<input id="cobFatCep" type="text" value="${esc(compose.cep)}" inputmode="numeric" /></label>
+        <label>Telefone<input id="cobFatTelefone" type="text" value="${esc(compose.telefone)}" autocomplete="tel" /></label>
+        <label>E-mail<input id="cobFatEmail" type="email" value="${esc(compose.email)}" autocomplete="email" /></label>
+        ${
+          avulso
+            ? `<label class="cob-checkline"><input id="cobAvulsoSalvar" type="checkbox" ${compose.salvar ? "checked" : ""} /> Salvar este cliente para futuras cobranças</label>`
+            : ""
+        }
+      </div>
       <div class="cob-table-wrap">
         <table class="cob-table">
           <thead><tr><th></th><th>Placa</th><th>Serviço</th><th>Período</th><th class="num">Valor</th><th class="num">Abatido</th><th class="num">Saldo</th></tr></thead>
@@ -1148,7 +1310,7 @@
     captureCompose();
     const client = clientFromCompose();
     if (!client?.nome) {
-      alert(compose.modo === "avulso" ? "Informe o nome ou a razão social." : "Selecione um cliente cadastrado.");
+      alert("Informe o nome ou a razão social, ou selecione um contato cadastrado.");
       return;
     }
     if (client.salvar && !client.documento) {
@@ -1239,6 +1401,10 @@
         : "",
       lines: previewLines,
       cobrancaId: currentCharge.id,
+      destinatario: {
+        documento: currentCharge.cliente_documento || "",
+        contato: currentCharge.cliente_contato || "",
+      },
     };
     preserveOnMount = true;
     screen = "detalhe";

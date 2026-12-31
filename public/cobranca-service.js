@@ -498,6 +498,276 @@
     return out;
   }
 
+  function digitsOnly(value) {
+    return String(value || "").replace(/\D/g, "");
+  }
+
+  function foldText(value) {
+    return String(value || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
+  }
+
+  function firstText() {
+    for (let i = 0; i < arguments.length; i += 1) {
+      const text = String(arguments[i] || "").trim();
+      if (text) return text;
+    }
+    return "";
+  }
+
+  function partnerInactive(p) {
+    if (!p) return true;
+    if (p.ativo === false) return true;
+    return String(p.status || "").toUpperCase() === "INATIVO";
+  }
+
+  function contactPhones(row) {
+    return [row?.telefone, row?.whatsapp, row?.phone, row?.contato, row?.telefone_comercial]
+      .map((v) => String(v || "").trim())
+      .filter(Boolean);
+  }
+
+  function billingContactFromPartner(p) {
+    const perfil = p.perfil && typeof p.perfil === "object" ? p.perfil : {};
+    const phones = contactPhones({
+      telefone: p.telefone,
+      whatsapp: p.whatsapp,
+      contato: p.contato,
+      telefone_comercial: perfil.telefone_comercial,
+    });
+    return {
+      kind: "partner",
+      id: String(p.id),
+      key: `partner:${p.id}`,
+      nome: firstText(p.nome, "Parceiro"),
+      nomeFantasia: firstText(p.nome_fantasia, perfil.nome_fantasia),
+      documento: firstText(p.documento, p.cnpj, p.cpf),
+      endereco: firstText(p.endereco),
+      numero: firstText(p.numero),
+      complemento: firstText(p.complemento),
+      bairro: firstText(p.bairro),
+      cidade: firstText(p.cidade),
+      estado: firstText(p.estado),
+      cep: firstText(p.cep),
+      telefone: firstText(phones[0]),
+      email: firstText(p.email, perfil.email_financeiro, perfil.email_juridico),
+      telefones: phones,
+      tipoLabel: partnerTipoLabel(normalizePartnerTipo(p.tipo)),
+      origemLabel: partnerTipoLabel(normalizePartnerTipo(p.tipo)),
+    };
+  }
+
+  function billingContactCatalog() {
+    const out = [];
+    for (const p of state().partners || []) {
+      if (!p?.id || partnerInactive(p)) continue;
+      out.push(billingContactFromPartner(p));
+    }
+    const offices =
+      (typeof global.advocacyOfficesService?.listCached === "function" ? global.advocacyOfficesService.listCached() : null) ||
+      state().advocacyOffices ||
+      [];
+    for (const o of offices) {
+      if (!o?.id || o.active === false) continue;
+      const phones = contactPhones(o);
+      out.push({
+        kind: "advocacy_office",
+        id: String(o.id),
+        key: `advocacy_office:${o.id}`,
+        nome: firstText(o.name, o.nome, "Escritório"),
+        nomeFantasia: firstText(o.trade_name, o.nome_fantasia),
+        documento: firstText(o.documento, o.cnpj),
+        endereco: firstText(o.address, o.endereco),
+        numero: firstText(o.numero),
+        complemento: firstText(o.complemento),
+        bairro: firstText(o.bairro),
+        cidade: firstText(o.city, o.cidade),
+        estado: firstText(o.state, o.estado),
+        cep: firstText(o.cep),
+        telefone: firstText(phones[0]),
+        email: firstText(o.email),
+        telefones: phones,
+        tipoLabel: "Escritório de advocacia",
+        origemLabel: "Escritório de advocacia",
+      });
+    }
+    const partnerName = (id) => {
+      const p = (state().partners || []).find((row) => String(row.id) === String(id));
+      return p?.nome || "";
+    };
+    const officeName = (id) => {
+      const o = offices.find((row) => String(row.id) === String(id));
+      return o?.name || o?.nome || "";
+    };
+    for (const m of state().partnerManagers || []) {
+      if (!m?.id) continue;
+      if (String(m.status || "ATIVO").toUpperCase() === "INATIVO") continue;
+      const phones = contactPhones(m);
+      const vinculo = partnerName(m.partner_id) || officeName(m.advocacy_office_id);
+      out.push({
+        kind: "partner_manager",
+        id: String(m.id),
+        key: `partner_manager:${m.id}`,
+        nome: firstText(m.name, m.nome, "Gestor"),
+        nomeFantasia: "",
+        documento: firstText(m.cpf, m.documento),
+        endereco: "",
+        numero: "",
+        complemento: "",
+        bairro: "",
+        cidade: "",
+        estado: "",
+        cep: "",
+        telefone: firstText(phones[0]),
+        email: firstText(m.email),
+        telefones: phones,
+        tipoLabel: vinculo ? `Gestor · ${vinculo}` : "Gestor de parceiro",
+        origemLabel: "Gestor de parceiro",
+      });
+    }
+    for (const m of state().advocacyOfficeManagers || []) {
+      if (!m?.id || m.active === false) continue;
+      const phones = contactPhones(m);
+      const vinculo = officeName(m.office_id);
+      out.push({
+        kind: "advocacy_office_manager",
+        id: String(m.id),
+        key: `advocacy_office_manager:${m.id}`,
+        nome: firstText(m.name, m.nome, "Gestor"),
+        nomeFantasia: "",
+        documento: firstText(m.cpf, m.documento),
+        endereco: "",
+        numero: "",
+        complemento: "",
+        bairro: "",
+        cidade: "",
+        estado: "",
+        cep: "",
+        telefone: firstText(phones[0]),
+        email: firstText(m.email),
+        telefones: phones,
+        tipoLabel: vinculo ? `Gestor · ${vinculo}` : "Gestor de escritório",
+        origemLabel: "Gestor de escritório",
+      });
+    }
+    for (const c of state().financeContacts || []) {
+      if (!c?.id || c.ativo === false) continue;
+      const tipo = String(c.tipo || "").toUpperCase();
+      const tipoLabel = tipo === "FORNECEDOR" ? "Fornecedor" : tipo === "PRESTADOR" ? "Prestador" : "Cliente cadastrado";
+      const phones = contactPhones(c);
+      out.push({
+        kind: "finance_contact",
+        id: String(c.id),
+        key: `finance_contact:${c.id}`,
+        nome: firstText(c.nome, tipoLabel),
+        nomeFantasia: firstText(c.nome_fantasia, c.razao_social && c.razao_social !== c.nome ? c.razao_social : ""),
+        documento: firstText(c.documento),
+        endereco: firstText(c.endereco),
+        numero: firstText(c.numero),
+        complemento: firstText(c.complemento),
+        bairro: firstText(c.bairro),
+        cidade: firstText(c.cidade),
+        estado: firstText(c.estado),
+        cep: firstText(c.cep),
+        telefone: firstText(phones[0]),
+        email: firstText(c.email),
+        telefones: phones,
+        tipoLabel,
+        origemLabel: tipoLabel,
+      });
+    }
+    for (const d of state().towDrivers || state().tow_drivers || []) {
+      if (!d?.id || String(d.status || "ATIVO").toUpperCase() === "INATIVO") continue;
+      const phones = contactPhones(d);
+      out.push({
+        kind: "tow_driver",
+        id: String(d.id),
+        key: `tow_driver:${d.id}`,
+        nome: firstText(d.nome, "Motorista"),
+        nomeFantasia: "",
+        documento: firstText(d.cpf),
+        endereco: "",
+        numero: "",
+        complemento: "",
+        bairro: "",
+        cidade: "",
+        estado: "",
+        cep: "",
+        telefone: firstText(phones[0]),
+        email: "",
+        telefones: phones,
+        tipoLabel: "Motorista de reboque",
+        origemLabel: "Motorista de reboque",
+      });
+    }
+    out.sort((a, b) => String(a.nome).localeCompare(String(b.nome), "pt-BR"));
+    return out;
+  }
+
+  function billingContactHaystack(contact) {
+    return foldText(
+      [contact.nome, contact.nomeFantasia, contact.documento, contact.telefone, contact.email, contact.tipoLabel, contact.origemLabel]
+        .concat(contact.telefones || [])
+        .join(" ")
+    );
+  }
+
+  function searchBillingContacts(query, catalog) {
+    const list = catalog || billingContactCatalog();
+    const q = foldText(query);
+    const digits = digitsOnly(query);
+    if (!q && !digits) return list.slice();
+    return list.filter((contact) => {
+      const hay = billingContactHaystack(contact);
+      if (q && hay.indexOf(q) >= 0) return true;
+      if (digits.length >= 2) {
+        const doc = digitsOnly(contact.documento);
+        if (doc && doc.indexOf(digits) >= 0) return true;
+        const phones = (contact.telefones || []).concat(contact.telefone || []);
+        if (phones.some((tel) => digitsOnly(tel).indexOf(digits) >= 0)) return true;
+      }
+      return false;
+    });
+  }
+
+  function billingContactByKey(key, catalog) {
+    const wanted = String(key || "");
+    if (!wanted) return null;
+    return (catalog || billingContactCatalog()).find((c) => c.key === wanted) || null;
+  }
+
+  function snapshotBillingContact(contact) {
+    if (!contact) return null;
+    return {
+      kind: contact.kind,
+      id: contact.id,
+      key: contact.key,
+      nome: contact.nome || "",
+      nomeFantasia: contact.nomeFantasia || "",
+      documento: contact.documento || "",
+      endereco: contact.endereco || "",
+      numero: contact.numero || "",
+      complemento: contact.complemento || "",
+      bairro: contact.bairro || "",
+      cidade: contact.cidade || "",
+      estado: contact.estado || "",
+      cep: contact.cep || "",
+      telefone: contact.telefone || "",
+      email: contact.email || "",
+      tipoLabel: contact.tipoLabel || "",
+      origemLabel: contact.origemLabel || "",
+    };
+  }
+
+  function formatBillingContato(telefone, email, fallback) {
+    const parts = [String(telefone || "").trim(), String(email || "").trim()].filter(Boolean);
+    if (parts.length) return parts.join(" · ");
+    return String(fallback || "").trim();
+  }
+
   function lineMatchesPartner(line, subject) {
     if (!subject?.id) return false;
     return line.links.some((l) => l.kind === subject.kind && String(l.id) === String(subject.id));
@@ -756,7 +1026,9 @@
       identificador: ident,
       origem: client?.origem || "financeiro",
       data_vencimento: client?.vencimento || null,
-      busca_texto: [header.parceiro_nome, client?.documento, client?.contato, placas, ident].filter(Boolean).join(" "),
+      busca_texto: [header.parceiro_nome, client?.nomeFantasia, client?.documento, client?.contato, client?.telefone, client?.email, placas, ident]
+        .filter(Boolean)
+        .join(" "),
     };
   }
 
@@ -1092,6 +1364,11 @@
     isReceivableInActiveCharge,
     billableLines,
     clientCatalog,
+    billingContactCatalog,
+    searchBillingContacts,
+    billingContactByKey,
+    snapshotBillingContact,
+    formatBillingContato,
     refreshBlockedReceivables,
     loadCharges,
     filterCharges,

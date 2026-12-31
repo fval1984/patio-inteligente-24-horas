@@ -422,6 +422,86 @@ html[data-theme="dark"] .cob-btn.danger {
   font-weight: 600;
 }
 
+.cob-contact-search {
+  margin: 0 0 14px;
+}
+
+.cob-contact-search > label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--cob-text);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.cob-contact-search-field {
+  position: relative;
+}
+
+.cob-contact-search-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--cob-muted);
+  pointer-events: none;
+  display: flex;
+}
+
+.cob-contact-search-field input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px 8px 40px;
+  border: 1px solid var(--cob-line);
+  background: var(--cob-card);
+  color: var(--cob-text);
+  font-size: 1rem;
+  border-radius: var(--ag-radius-sm, 4px);
+}
+
+.cob-contact-results {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 240px;
+  overflow: auto;
+  margin-top: 8px;
+  padding: 4px;
+  border: 1px solid var(--cob-line);
+  background: var(--cob-card);
+}
+
+.cob-contact-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid var(--cob-line) !important;
+  background: var(--cob-card) !important;
+  color: var(--cob-text) !important;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cob-contact-item strong {
+  color: var(--cob-text) !important;
+}
+
+.cob-contact-item span {
+  color: var(--cob-muted) !important;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.cob-contact-item.is-on {
+  border-color: var(--cob-accent) !important;
+  background: var(--ag-success-bg, #e7f3ec) !important;
+  box-shadow: inset 3px 0 0 var(--cob-accent);
+}
+
 .cob-modal-backdrop {
   position: fixed;
   inset: 0;
@@ -476,6 +556,9 @@ html[data-theme="dark"] .cob-btn.danger {
   }
   .cob-form {
     grid-template-columns: 1fr;
+  }
+  .cob-contact-results {
+    max-height: 200px;
   }
   .cob-table td::before {
     content: attr(data-label);
