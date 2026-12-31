@@ -7266,11 +7266,10 @@
   }
 
   function financeHostPatioAguardando() {
-    const host = document.getElementById("finPatioAguardandoHost");
-    const panel = document.querySelector('#patioContent [data-subview="aguardando_faturamento"], [data-subview="aguardando_faturamento"]');
-    if (!host || !panel) return;
-    if (panel.parentElement !== host) host.appendChild(panel);
-    panel.classList.remove("hidden");
+    const panel = document.querySelector('.patio-subview[data-subview="aguardando_faturamento"]');
+    const content = document.getElementById("patioContent");
+    if (panel && content && panel.parentElement !== content) content.appendChild(panel);
+    if (typeof window.openPatioSubview === "function") window.openPatioSubview("aguardando_faturamento");
   }
 
   function financeHostCobrancas() {
@@ -7332,6 +7331,7 @@
     }
     if (resolved === "aguardando") {
       financeHostPatioAguardando();
+      return;
     }
     if (resolved === "cobrancas") {
       financeHostCobrancas();

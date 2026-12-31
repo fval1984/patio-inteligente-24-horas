@@ -298,7 +298,7 @@
       receber: "receber",
       entradas: "receber",
       cobrancas: "receber",
-      aguardando: "receber",
+      aguardando: "",
       pagar: "pagar",
       saidas: "pagar",
       recorrentes: "pagar",

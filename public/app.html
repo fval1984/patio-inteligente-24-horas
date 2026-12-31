@@ -11482,7 +11482,7 @@
     <script src="/finance-restore-settled-plan.js?v=20260818restore7"></script>
     <script src="/caderneta-situacao.js?v=20261222fin1"></script>
     <script src="/ficha-consulta-painel.js?v=20261201ficha3"></script>
-    <script src="/finance-module.js?v=20261216edit1"></script>
+    <script src="/finance-module.js?v=20261231fluxo3"></script>
     <script src="/acerto-parcial.js?v=20261202pgparcial1"></script>
     <script src="/finance-notas-transporte.js?v=20261111nt1"></script>
     <script src="/payment-receipt.js?v=20261005recibo10"></script>
@@ -11534,7 +11534,7 @@
     <script src="/vinculo-filtros.js?v=20261124per1"></script>
     <script src="/liberacao-financeiro.js?v=20261126entradas1"></script>
     <script src="/caixa-operacional.js?v=20261223caderneta2"></script>
-    <script src="/finance-estrutura-core.js?v=20261231fluxo2"></script>
+    <script src="/finance-estrutura-core.js?v=20261231fluxo3"></script>
     <script src="/finance-estrutura.js?v=20261231fluxo2"></script>
     <script src="/parceiro-caderneta.js?v=20261117cad1"></script>
     <script src="/patio-extrato-service.js?v=20261105resumo2"></script>
@@ -23571,6 +23571,12 @@
         el.style.marginTop = "";
       }
 
+      function restorePatioAguardandoPanel() {
+        const panel = document.querySelector('.patio-subview[data-subview="aguardando_faturamento"]');
+        const content = document.getElementById("patioContent");
+        if (panel && content && panel.parentElement !== content) content.appendChild(panel);
+      }
+
       function setPatioView(view, opts = {}) {
         if (isVisualizador) view = view === "aguardando_faturamento" || view === "fechando_ciclo" || view === "extrato_valores" || view === "resumo_valores" ? "no_patio" : view;
         if (isGestorPista && (view === "extrato_valores" || view === "resumo_valores")) view = "no_patio";
@@ -23581,13 +23587,8 @@
         if (view === "resumo_valores") view = "extrato_valores";
         if (view === "liberacao_solicitada" || view === "vlp" || view === "vsl" || view === "vsc") view = "no_patio";
         if (view === "nfse_pendente") view = "no_patio";
-        if (view === "fechando_ciclo" || view === "aguardando_faturamento") {
-          if (!silent && typeof window.openAguardandoFaturamentoFinanceiro === "function") {
-            window.openAguardandoFaturamentoFinanceiro();
-            return;
-          }
-          view = "no_patio";
-        }
+        if (view === "fechando_ciclo") view = "aguardando_faturamento";
+        if (view === "aguardando_faturamento") restorePatioAguardandoPanel();
         currentPatioView = view;
         const isNone = !view || view === "none";
         const isDashboard = view === "dashboard";
@@ -36123,11 +36124,7 @@ ${body}
           );
           return;
         }
-        showMainView("financeiro");
-        if (!isNavOnModule("financeiro")) {
-          navStack.splice(0, navStack.length, "financeiro");
-        }
-        if (typeof window.openFinanceSubview === "function") window.openFinanceSubview("aguardando");
+        openPatioSubview("aguardando_faturamento");
       }
       window.openAguardandoFaturamentoFinanceiro = openAguardandoFaturamentoFinanceiro;
 
@@ -36143,21 +36140,19 @@ ${body}
         if (sub === "resumo_valores") sub = "extrato_valores";
         if (sub === "liberacao_solicitada" || sub === "vlp" || sub === "vsl" || sub === "vsc") sub = "no_patio";
         if (sub === "nfse_pendente") sub = "no_patio";
-        if (sub === "fechando_ciclo" || sub === "aguardando" || sub === "aguardando_faturamento") {
-          if (typeof window.openAguardandoFaturamentoFinanceiro === "function") {
-            window.openAguardandoFaturamentoFinanceiro();
-          } else if (typeof window.openFinanceSubview === "function") {
-            if (typeof openMainView === "function") openMainView("financeiro");
-            window.openFinanceSubview("aguardando");
-          }
-          return;
-        }
+        if (sub === "fechando_ciclo" || sub === "aguardando") sub = "aguardando_faturamento";
         if (isAdmDesktopPc() && sub === "vistoria") {
           sub = "no_patio";
         }
         const top = navStack[navStack.length - 1];
         if (!sub) return;
-        if (top === `patio:${sub}`) return;
+        if (top === `patio:${sub}`) {
+          if (sub === "aguardando_faturamento") {
+            setPatioView(sub);
+            if (typeof renderVehicles === "function") renderVehicles();
+          }
+          return;
+        }
         if (top && typeof top === "string" && top.startsWith("patio:")) navStack.pop();
 
         if (!isNavOnModule("patio")) {
@@ -36167,6 +36162,7 @@ ${body}
         showMainView("patio");
         navStack.push(`patio:${sub}`);
         setPatioView(sub);
+        if (sub === "aguardando_faturamento" && typeof renderVehicles === "function") renderVehicles();
       }
       window.openPatioSubview = openPatioSubview;
 
