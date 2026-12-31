@@ -318,6 +318,39 @@
     return cursor && cursor > diaHoje ? cursor : "";
   }
 
+  function proximoVencimentoCadastro(payables, cfg, hoje) {
+    const diaHoje = ymd(hoje) || hojeLocal();
+    const serieId = cfg && cfg.id;
+    const dues = (payables || [])
+      .filter((p) => p && String(p.serie_recorrencia_id) === String(serieId) && !p.cancelado)
+      .map((p) => ymd(p.data_vencimento))
+      .filter(Boolean)
+      .sort();
+    const aberto = (payables || [])
+      .filter(
+        (p) =>
+          p &&
+          String(p.serie_recorrencia_id) === String(serieId) &&
+          !p.cancelado &&
+          !despesaBaixada(p) &&
+          ymd(p.data_vencimento) &&
+          ymd(p.data_vencimento) >= diaHoje
+      )
+      .map((p) => ymd(p.data_vencimento))
+      .sort();
+    if (aberto[0]) return aberto[0];
+    const futuro = dues.find((d) => d >= diaHoje);
+    if (futuro) return futuro;
+    return dataEfeitoProximoLancamento(payables, serieId, diaHoje, cfg && cfg.recorrencia, cfg && cfg.dia_vencimento);
+  }
+
+  function lancamentoFuturoEditavel(p, hoje) {
+    if (!p || p.cancelado || despesaBaixada(p)) return false;
+    const due = ymd(p.data_vencimento);
+    const dia = ymd(hoje) || hojeLocal();
+    return !!(due && due > dia);
+  }
+
   function lancamentoRecebeValorNovo(p, efeitoDesde, hoje) {
     if (!p || p.cancelado || despesaBaixada(p)) return false;
     const due = ymd(p.data_vencimento);
@@ -615,6 +648,8 @@
     valorRecorrenciaNoVencimento,
     dataEfeitoProximoLancamento,
     lancamentoRecebeValorNovo,
+    lancamentoFuturoEditavel,
+    proximoVencimentoCadastro,
     planoGeracaoDespesasFixas,
     movimentoRealizado,
     ehEntrada,

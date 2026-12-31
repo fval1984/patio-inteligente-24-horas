@@ -160,6 +160,19 @@ assert.strictEqual(
 assert.strictEqual(api.lancamentoRecebeValorNovo({ status: "EM_ABERTO", valor: 100, valor_pago: 0, data_vencimento: "2027-01-10" }, "2027-01-10", "2026-12-31"), true);
 assert.strictEqual(api.lancamentoRecebeValorNovo({ status: "PAGO", valor: 100, valor_pago: 100, data_vencimento: "2027-01-10" }, "2027-01-10", "2026-12-31"), false);
 assert.strictEqual(api.lancamentoRecebeValorNovo({ status: "EM_ABERTO", valor: 100, valor_pago: 0, data_vencimento: "2026-12-10" }, "2026-12-01", "2026-12-31"), false);
+assert.strictEqual(api.lancamentoFuturoEditavel({ status: "EM_ABERTO", valor: 100, valor_pago: 0, data_vencimento: "2027-01-10" }, "2026-12-31"), true);
+assert.strictEqual(api.lancamentoFuturoEditavel({ status: "PAGO", valor: 100, valor_pago: 100, data_vencimento: "2027-01-10" }, "2026-12-31"), false);
+assert.strictEqual(
+  api.proximoVencimentoCadastro(
+    [
+      { serie_recorrencia_id: "s1", status: "EM_ABERTO", valor: 100, valor_pago: 0, data_vencimento: "2026-12-10", cancelado: false },
+      { serie_recorrencia_id: "s1", status: "EM_ABERTO", valor: 100, valor_pago: 0, data_vencimento: "2027-01-10", cancelado: false },
+    ],
+    { id: "s1", recorrencia: "mensal", dia_vencimento: 10 },
+    "2026-12-31"
+  ),
+  "2027-01-10"
+);
 
 const patio = api.diariasAcumuladas(
   [{ status: "NO_PATIO", valor_diaria: 50, data_entrada: "2026-12-20T12:00:00" }],

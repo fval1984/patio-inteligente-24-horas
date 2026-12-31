@@ -557,6 +557,32 @@
   min-width: 0;
 }
 
+.fin-recorrencias-entrada {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  background: #fff;
+  border-radius: 14px;
+  padding: 12px 14px;
+  box-shadow: 0 1px 2px rgba(15, 39, 68, 0.04);
+}
+
+.fin-recorrencias-entrada p {
+  margin: 0;
+  color: #3d4d5c;
+}
+
+.fin-recorrencias-tela .fin-est-actions button {
+  min-height: 36px;
+}
+
+.fin-cadastro-recorrente .fin-est-table td.fin-est-actions {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+
 #finEstruturaRoot .fin-est-link {
   border: 0 !important;
   background: transparent !important;
