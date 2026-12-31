@@ -310,6 +310,61 @@
     return `${nomes[Number(m) - 1] || ym} de ${y}`;
   }
 
+  function rotuloSeparadorMes(ym) {
+    const nomes = ["JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO"];
+    const texto = String(ym || "");
+    const mes = Number(texto.slice(5, 7));
+    if (!/^\d{4}-\d{2}$/.test(texto) || !nomes[mes - 1]) return "SEM DATA";
+    return `${nomes[mes - 1]} ${texto.slice(0, 4)}`;
+  }
+
+  function blocosPorMes(itens, mesDe) {
+    const blocos = [];
+    for (const item of itens) {
+      const mes = String(mesDe(item) || "").slice(0, 7);
+      const ultimo = blocos[blocos.length - 1];
+      if (!ultimo || ultimo.mes !== mes) blocos.push({ mes, itens: [item] });
+      else ultimo.itens.push(item);
+    }
+    return blocos;
+  }
+
+  function htmlTabelaPorMes(itens, colspan, mesDe, linha, vazio) {
+    const blocos = blocosPorMes(itens, mesDe);
+    if (!blocos.length) return `<tbody>${vazio}</tbody>`;
+    return blocos
+      .map(
+        (bloco) => `<tbody class="fin-mes-bloco">
+          <tr class="fin-mes-sep"><th colspan="${colspan}" scope="colgroup">${esc(rotuloSeparadorMes(bloco.mes))}</th></tr>
+          ${bloco.itens.map(linha).join("")}
+        </tbody>`
+      )
+      .join("");
+  }
+
+  function htmlCartoesPorMes(itens, mesDe, cartao, vazio) {
+    const blocos = blocosPorMes(itens, mesDe);
+    if (!blocos.length) return vazio;
+    return blocos
+      .map(
+        (bloco) => `<section class="fin-mes-bloco">
+          <div class="fin-mes-sep">${esc(rotuloSeparadorMes(bloco.mes))}</div>
+          ${bloco.itens.map(cartao).join("")}
+        </section>`
+      )
+      .join("");
+  }
+
+  function ajustarSeparadorMes() {
+    const el = root();
+    if (!el) return;
+    const cabeca = el.querySelector(".fin-table-desktop thead");
+    el.style.setProperty("--fin-mes-top", `${cabeca ? cabeca.offsetHeight : 0}px`);
+    const barra = document.querySelector(".app-top-shell");
+    const alturaBarra = barra ? Math.round(barra.getBoundingClientRect().height) : 0;
+    el.style.setProperty("--fin-mes-top-movel", `${alturaBarra}px`);
+  }
+
   function recebimentoDe(mov) {
     const rec = receivables().find((r) => String(r.id) === String(mov.conta_id)) || null;
     const vehicle = rec ? veiculoDe(rec.vehicle_id) : null;
@@ -706,10 +761,12 @@
       <div class="fin-est-table-wrap fin-table-desktop"><table class="fin-est-table fin-est-fluxo fin-est-fluxo-receber"><thead><tr>
         <th><input type="checkbox" data-receber-sel-todos ${todosMarcados ? "checked" : ""} aria-label="Marcar ou desmarcar as cobranças desta lista"></th>
         <th>Faturamento</th><th>Vencimento</th><th>RPP</th><th>Veículo e placa</th><th>Cliente/responsável</th><th class="fin-num">Valor</th><th>Situação</th><th>Ações</th>
-      </tr></thead><tbody>
-      ${
-        linhas
-          .map(({ r, v, aberto, valor, rotulo, link }) => `<tr class="${rotulo === "Vencido" ? "is-late" : ""} ${rotulo === "Pago" ? "is-paid" : ""}">
+      </tr></thead>
+      ${htmlTabelaPorMes(
+        linhas,
+        9,
+        ({ r }) => dataFaturamentoDe(r),
+        ({ r, v, aberto, valor, rotulo, link }) => `<tr class="${rotulo === "Vencido" ? "is-late" : ""} ${rotulo === "Pago" ? "is-paid" : ""}">
               <td>${aberto ? `<input type="checkbox" data-receber-sel="${esc(r.id)}" ${ui.loteReceber.has(String(r.id)) ? "checked" : ""} aria-label="Selecionar cobrança">` : ""}</td>
               <td>${esc(core.dataBr(dataFaturamentoDe(r)))}</td>
               <td>${esc(core.dataBr(vencimentoReceber(r)))}</td>
@@ -719,14 +776,15 @@
               <td class="fin-num">${esc(core.money(valor))}</td>
               <td>${pill(rotulo)}</td>
               <td class="fin-est-actions">${acoesReceber(r, v, aberto)}</td>
-            </tr>`)
-          .join("") || `<tr><td colspan="9" class="fin-est-vazio"><div class="fin-empty">Nenhuma cobrança neste filtro.</div></td></tr>`
-      }
-      </tbody></table></div>
+            </tr>`,
+        `<tr><td colspan="9" class="fin-est-vazio"><div class="fin-empty">Nenhuma cobrança neste filtro.</div></td></tr>`
+      )}
+      </table></div>
       <div class="fin-cards-mobile">
-        ${
-          linhas
-            .map(({ r, v, aberto, valor, rotulo, link }) => `<article class="fin-row-card ${rotulo === "Vencido" ? "is-late" : ""}">
+        ${htmlCartoesPorMes(
+          linhas,
+          ({ r }) => dataFaturamentoDe(r),
+          ({ r, v, aberto, valor, rotulo, link }) => `<article class="fin-row-card ${rotulo === "Vencido" ? "is-late" : ""}">
               <header>
                 <label>${aberto ? `<input type="checkbox" data-receber-sel="${esc(r.id)}" ${ui.loteReceber.has(String(r.id)) ? "checked" : ""} aria-label="Selecionar cobrança">` : ""} <button type="button" class="fin-est-link"${link}>${esc(rppDe(r, v))}</button></label>
                 ${pill(rotulo)}
@@ -736,9 +794,9 @@
               <div class="fin-card-meta">${esc(clienteDe(r))}</div>
               <div class="fin-card-value">${esc(core.money(valor))}</div>
               <div class="fin-est-actions">${acoesReceber(r, v, aberto)}</div>
-            </article>`)
-            .join("") || `<div class="fin-empty">Nenhuma cobrança neste filtro.</div>`
-        }
+            </article>`,
+          `<div class="fin-empty">Nenhuma cobrança neste filtro.</div>`
+        )}
       </div>`;
   }
 
@@ -830,14 +888,16 @@
       <div class="fin-est-table-wrap fin-table-desktop"><table class="fin-est-table"><thead><tr>
         <th><input type="checkbox" data-pagar-sel-todos ${todosMarcados ? "checked" : ""} aria-label="Marcar ou desmarcar as contas a pagar"></th>
         <th>Descrição</th><th>Fornecedor</th><th>Categoria</th><th>Vencimento</th><th class="fin-num">Valor</th><th>Status</th><th>Ações</th>
-      </tr></thead><tbody>
-      ${
-        rows
-          .map((p) => {
-            const saldo = core.saldoPagar(p);
-            const aberto = saldo > 0.009;
-            const situacao = rotuloPagarTela(p);
-            return `<tr class="${situacao === "Vencido" ? "is-late" : ""} ${situacao === "Pago" ? "is-paid" : ""}">
+      </tr></thead>
+      ${htmlTabelaPorMes(
+        rows,
+        8,
+        (p) => p.data_vencimento,
+        (p) => {
+          const saldo = core.saldoPagar(p);
+          const aberto = saldo > 0.009;
+          const situacao = rotuloPagarTela(p);
+          return `<tr class="${situacao === "Vencido" ? "is-late" : ""} ${situacao === "Pago" ? "is-paid" : ""}">
               <td>${aberto ? `<input type="checkbox" data-pagar-sel="${esc(p.id)}" ${ui.lotePagar.has(String(p.id)) ? "checked" : ""} aria-label="Selecionar conta a pagar">` : ""}</td>
               <td>${esc(core.textoLimpo(p.descricao) || "—")}</td>
               <td>${esc(p.fornecedor || "—")}</td>
@@ -847,18 +907,19 @@
               <td>${pill(situacao)}</td>
               <td class="fin-est-actions">${acoesPagar(p, aberto)}</td>
             </tr>`;
-          })
-          .join("") || `<tr><td colspan="8"><div class="fin-empty">Nenhuma obrigação neste filtro.</div></td></tr>`
-      }
-      </tbody></table></div>
+        },
+        `<tr><td colspan="8"><div class="fin-empty">Nenhuma obrigação neste filtro.</div></td></tr>`
+      )}
+      </table></div>
       <div class="fin-cards-mobile">
-        ${
-          rows
-            .map((p) => {
-              const saldo = core.saldoPagar(p);
-              const aberto = saldo > 0.009;
-              const situacao = rotuloPagarTela(p);
-              return `<article class="fin-row-card ${situacao === "Vencido" ? "is-late" : ""}">
+        ${htmlCartoesPorMes(
+          rows,
+          (p) => p.data_vencimento,
+          (p) => {
+            const saldo = core.saldoPagar(p);
+            const aberto = saldo > 0.009;
+            const situacao = rotuloPagarTela(p);
+            return `<article class="fin-row-card ${situacao === "Vencido" ? "is-late" : ""}">
                 <header>
                   <label>${aberto ? `<input type="checkbox" data-pagar-sel="${esc(p.id)}" ${ui.lotePagar.has(String(p.id)) ? "checked" : ""}>` : ""} ${esc(core.textoLimpo(p.descricao) || "Despesa")}</label>
                   ${pill(situacao)}
@@ -868,9 +929,9 @@
                 <div class="fin-card-value">${esc(core.money(aberto ? saldo : p.valor))}</div>
                 <div class="fin-est-actions">${acoesPagar(p, aberto)}</div>
               </article>`;
-            })
-            .join("") || `<div class="fin-empty">Nenhuma obrigação neste filtro.</div>`
-        }
+          },
+          `<div class="fin-empty">Nenhuma obrigação neste filtro.</div>`
+        )}
       </div>`;
   }
 
@@ -983,14 +1044,16 @@
       </div>
       <div class="fin-est-table-wrap fin-table-desktop"><table class="fin-est-table fin-est-fluxo fin-est-fluxo-caixa"><thead><tr>
         <th>Data</th><th>Descrição</th><th>Categoria</th><th>Referência/RPP</th><th class="fin-num">Valor</th><th>Tipo</th><th>Ações</th>
-      </tr></thead><tbody>
-      ${
-        linhas
-          .map((m) => {
-            const entrada = core.ehEntrada(m);
-            const info = entrada ? recebimentoDe(m) : { vehicle: null };
-            const desc = core.textoLimpo(m.descricao) || (entrada ? "Recebimento" : "Pagamento");
-            return `<tr>
+      </tr></thead>
+      ${htmlTabelaPorMes(
+        linhas,
+        7,
+        (m) => diaBrasil(m.data_movimento),
+        (m) => {
+          const entrada = core.ehEntrada(m);
+          const info = entrada ? recebimentoDe(m) : { vehicle: null };
+          const desc = core.textoLimpo(m.descricao) || (entrada ? "Recebimento" : "Pagamento");
+          return `<tr>
               <td>${esc(core.dataBr(diaBrasil(m.data_movimento)))}</td>
               <td>${esc(desc)}</td>
               <td>${esc(categoriaCaixa(m))}</td>
@@ -999,18 +1062,19 @@
               <td>${pill(entrada ? "Entrada" : "Saída")}</td>
               <td class="fin-est-actions">${acoesCaixa(m, entrada, info.vehicle)}</td>
             </tr>`;
-          })
-          .join("") || `<tr><td colspan="7" class="fin-est-vazio"><div class="fin-empty">Nenhuma movimentação neste período.</div></td></tr>`
-      }
-      </tbody></table></div>
+        },
+        `<tr><td colspan="7" class="fin-est-vazio"><div class="fin-empty">Nenhuma movimentação neste período.</div></td></tr>`
+      )}
+      </table></div>
       <div class="fin-cards-mobile">
-        ${
-          linhas
-            .map((m) => {
-              const entrada = core.ehEntrada(m);
-              const info = entrada ? recebimentoDe(m) : { vehicle: null };
-              const desc = core.textoLimpo(m.descricao) || (entrada ? "Recebimento" : "Pagamento");
-              return `<article class="fin-row-card">
+        ${htmlCartoesPorMes(
+          linhas,
+          (m) => diaBrasil(m.data_movimento),
+          (m) => {
+            const entrada = core.ehEntrada(m);
+            const info = entrada ? recebimentoDe(m) : { vehicle: null };
+            const desc = core.textoLimpo(m.descricao) || (entrada ? "Recebimento" : "Pagamento");
+            return `<article class="fin-row-card">
                 <header>
                   <strong>${esc(desc)}</strong>
                   ${pill(entrada ? "Entrada" : "Saída")}
@@ -1020,9 +1084,9 @@
                 <div class="fin-card-value ${entrada ? "fin-in" : "fin-out"}">${entrada ? "+" : "−"} ${esc(core.money(m.valor))}</div>
                 <div class="fin-est-actions">${acoesCaixa(m, entrada, info.vehicle)}</div>
               </article>`;
-            })
-            .join("") || `<div class="fin-empty">Nenhuma movimentação neste período.</div>`
-        }
+          },
+          `<div class="fin-empty">Nenhuma movimentação neste período.</div>`
+        )}
       </div>`;
   }
 
@@ -1395,6 +1459,7 @@
       const marcados = ids.filter((id) => ui.lotePagar.has(id)).length;
       todosPagar.indeterminate = marcados > 0 && marcados < ids.length;
     }
+    ajustarSeparadorMes();
   }
 
   function abrirDialog(html) {
@@ -2408,6 +2473,7 @@
       obs.observe(view, { attributes: true, attributeFilter: ["class"] });
     }
     window.setInterval(wrap, 1500);
+    window.addEventListener("resize", ajustarSeparadorMes);
   }
 
   window.financeEstrutura = {
