@@ -186,4 +186,14 @@ assert.strictEqual(api.placaCombinaBusca("QQJ9G76", "qqj 9g"), true);
 assert.strictEqual(api.placaCombinaBusca("PCD7225", "ZZZ"), false);
 assert.strictEqual(api.placaCombinaBusca("PCD7225", "P"), false);
 
+const packed = api.packObservacoesForma("PIX", "Nota da despesa fictícia");
+const unpacked = api.unpackObservacoesForma(packed);
+assert.strictEqual(unpacked.forma, "PIX");
+assert.strictEqual(unpacked.notas, "Nota da despesa fictícia");
+assert.strictEqual(api.unpackObservacoesForma("somente texto").notas, "somente texto");
+assert.strictEqual(api.ehLancamentoAvulso({ tipo: "UNICA", status: "EM_ABERTO" }), true);
+assert.strictEqual(api.ehLancamentoAvulso({ tipo: "RECORRENTE", serie_recorrencia_id: "s1" }), false);
+assert.strictEqual(api.lancamentoAvulsoEditavel({ tipo: "UNICA", status: "EM_ABERTO", valor: 10, valor_pago: 0 }), true);
+assert.strictEqual(api.lancamentoAvulsoEditavel({ tipo: "UNICA", status: "PAGO", valor: 10, valor_pago: 10 }), false);
+
 console.log("finance-estrutura-core.test: ok");

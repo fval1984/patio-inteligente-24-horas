@@ -284,6 +284,12 @@
   border-color: rgba(255, 255, 255, 0.16) !important;
 }
 
+#finEstruturaRoot .fin-bank-head button.fin-btn-lancamento {
+  background: #157a3a !important;
+  color: #fff !important;
+  border-color: #1f9d55 !important;
+}
+
 #finEstruturaRoot .fin-bank-head select,
 #finEstruturaRoot .fin-bank-head strong {
   color: #fff;
@@ -301,6 +307,15 @@
   background: #0b1f3a !important;
   color: #fff !important;
   border-color: #0b1f3a !important;
+}
+
+#finEstruturaRoot .fin-btn-lancamento,
+#finEstDialog .fin-btn-lancamento {
+  background: #157a3a !important;
+  color: #fff !important;
+  border-color: #157a3a !important;
+  font-weight: 800;
+  letter-spacing: 0.02em;
 }
 
 #finEstruturaRoot .fin-btn-in {
@@ -670,7 +685,8 @@
   min-width: 0;
 }
 
-.fin-recorrencias-entrada {
+.fin-recorrencias-entrada,
+.fin-lancamento-entrada {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
@@ -682,6 +698,12 @@
   box-shadow: 0 1px 2px rgba(15, 39, 68, 0.04);
 }
 
+.fin-lancamento-entrada {
+  border: 1px solid #ccebd7;
+  background: #f3fbf6;
+}
+
+.fin-lancamento-entrada p,
 .fin-recorrencias-entrada p {
   margin: 0;
   color: #3d4d5c;

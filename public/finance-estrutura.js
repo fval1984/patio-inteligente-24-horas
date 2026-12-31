@@ -908,11 +908,148 @@
       <button type="button" class="fin-btn-icon fin-btn-danger" data-pagar-apagar="${esc(p.serie_recorrencia_id)}" aria-label="Apagar recorrência" title="Apagar">${iconeAcao("apagar")}</button>`;
   }
 
+  function acoesLancamentoAvulso(p) {
+    if (!core.lancamentoAvulsoEditavel(p)) return "";
+    return `<button type="button" data-lanc-editar="${esc(p.id)}">Editar</button>
+      <button type="button" class="fin-btn-danger" data-lanc-apagar="${esc(p.id)}">Excluir</button>`;
+  }
+
   function acoesPagar(p, aberto) {
     const recorrencia = acoesRecorrencia(p);
+    const avulso = acoesLancamentoAvulso(p);
     if (!aberto) return `${recorrencia}<button type="button" data-est-hist="payable" data-est-id="${esc(p.id)}">Histórico</button>`;
     return `<button type="button" class="fin-btn-out" data-est-pagar="${esc(p.id)}">Pagar</button>
-      ${recorrencia}<button type="button" data-est-hist="payable" data-est-id="${esc(p.id)}">Histórico</button>`;
+      ${avulso}${recorrencia}<button type="button" data-est-hist="payable" data-est-id="${esc(p.id)}">Histórico</button>`;
+  }
+
+  function fornecedoresCadastrados() {
+    const nomes = [];
+    const visto = new Set();
+    payables()
+      .concat(ui.extra.recorrencias || [])
+      .forEach((item) => {
+        const nome = String((item && item.fornecedor) || "").trim();
+        const chave = nome.toLowerCase();
+        if (!nome || visto.has(chave)) return;
+        visto.add(chave);
+        nomes.push(nome);
+      });
+    return nomes.sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }
+
+  function opcoesFormaPagamento(atual) {
+    const escolhida = String(atual || "PIX");
+    return (core.FORMAS_PAGAMENTO || ["PIX"])
+      .map((forma) => `<option value="${esc(forma)}" ${forma === escolhida ? "selected" : ""}>${esc(forma)}</option>`)
+      .join("");
+  }
+
+  function camposLancamentoAvulso(atual) {
+    const cats = (ui.extra.categorias || []).filter((c) => c.tipo === "DESPESA" && c.ativa !== false);
+    const unpacked = core.unpackObservacoesForma(atual && atual.observacoes);
+    const fornecedorAtual = String((atual && atual.fornecedor) || "");
+    const cadastrados = fornecedoresCadastrados();
+    const noCadastro = cadastrados.some((nome) => nome === fornecedorAtual);
+    const categoriaAtual = String((atual && atual.payable_category) || "");
+    const hoje = core.hojeLocal();
+    return `${atual ? `<input type="hidden" name="id" value="${esc(atual.id)}">` : ""}
+      <label>Descrição</label><input name="descricao" required value="${esc(atual ? core.textoLimpo(atual.descricao) : "")}">
+      <label>Fornecedor já cadastrado</label>
+      <select name="fornecedor_cadastro" data-fornecedor-cadastro="1">
+        <option value="">Preencher manualmente</option>
+        ${cadastrados.map((nome) => `<option value="${esc(nome)}" ${nome === fornecedorAtual ? "selected" : ""}>${esc(nome)}</option>`).join("")}
+      </select>
+      <label>Fornecedor</label><input name="fornecedor" required value="${esc(fornecedorAtual)}" ${noCadastro ? "" : ""}>
+      <label>Categoria</label><select name="categoria">${
+        cats.length
+          ? cats.map((c) => `<option ${c.nome === categoriaAtual ? "selected" : ""}>${esc(c.nome)}</option>`).join("")
+          : `<option>${esc(categoriaAtual || "Outras despesas")}</option>`
+      }</select>
+      <label>Valor</label><input name="valor" type="number" min="0.01" step="0.01" required value="${esc(atual ? atual.valor : "")}">
+      <label>Data de emissão</label><input name="emissao" type="date" required value="${esc(String((atual && atual.data_lancamento) || hoje).slice(0, 10))}">
+      <label>Data de vencimento</label><input name="vencimento" type="date" required value="${esc((atual && atual.data_vencimento) || hoje)}">
+      <label>Forma de pagamento</label><select name="forma">${opcoesFormaPagamento(unpacked.forma || "PIX")}</select>
+      <label>Observações</label><textarea name="observacoes">${esc(unpacked.notas)}</textarea>
+      <label>Status</label><select name="status">
+        <option value="PENDENTE" ${!atual || String(atual.status || "").toUpperCase() !== "PAGO" ? "selected" : ""}>Pendente</option>
+        <option value="PAGO">Pago</option>
+      </select>
+      <p class="fin-est-note">Lançamento avulso. Não cria recorrência. Se o status for Pago, a baixa usa o mesmo registro de pagamento e a saída do Caixa.</p>`;
+  }
+
+  function lerLancamentoAvulso(form) {
+    const descricao = String(form.descricao.value || "").trim();
+    const fornecedor = String(form.fornecedor.value || "").trim();
+    const categoria = String(form.categoria.value || "").trim();
+    const valor = Number(form.valor.value);
+    const emissao = String(form.emissao.value || "");
+    const vencimento = String(form.vencimento.value || "");
+    const forma = String(form.forma.value || "").trim();
+    const observacoes = String(form.observacoes.value || "").trim();
+    const status = String(form.status.value || "PENDENTE").toUpperCase();
+    if (!descricao) throw new Error("Informe a descrição.");
+    if (!fornecedor) throw new Error("Informe o fornecedor.");
+    if (!categoria) throw new Error("Informe a categoria.");
+    if (!Number.isFinite(valor) || valor <= 0) throw new Error("Informe um valor válido.");
+    if (!emissao) throw new Error("Informe a data de emissão.");
+    if (!vencimento) throw new Error("Informe a data de vencimento.");
+    if (!forma) throw new Error("Informe a forma de pagamento.");
+    return { descricao, fornecedor, categoria, valor, emissao, vencimento, forma, observacoes, status };
+  }
+
+  function gravarPayableLocal(row) {
+    const st = state();
+    if (!Array.isArray(st.payables)) st.payables = [];
+    const i = st.payables.findIndex((p) => String(p.id) === String(row.id));
+    if (i >= 0) st.payables[i] = Object.assign({}, st.payables[i], row);
+    else st.payables.push(row);
+  }
+
+  function gravarCaixaLocal(row) {
+    const st = state();
+    const lista = Array.isArray(st.cash) ? st.cash : Array.isArray(st.cashMovements) ? st.cashMovements : [];
+    if (!Array.isArray(st.cash)) st.cash = lista;
+    if (!lista.some((m) => String(m.id) === String(row.id))) lista.push(row);
+  }
+
+  async function baixarLancamentoAvulso(payable, valor, data) {
+    const atual = payables().find((p) => String(p.id) === String(payable.id)) || payable;
+    if (core.despesaBaixada(atual) && core.saldoPagar(atual) <= 0.009) return null;
+    const saldo = core.saldoPagar(atual);
+    const pagar = Math.min(Number(valor || saldo), saldo);
+    if (!(pagar > 0.009)) return null;
+    const movId = await rpc("finance_registrar_pagamento", {
+      p_user_id: uid(),
+      p_payable_id: atual.id,
+      p_valor: pagar,
+      p_data: data || core.hojeLocal(),
+      p_conta_financeira_id: ui.contaId || null,
+      p_chave: "novo-lancamento-" + atual.id,
+      p_descricao: "Pagamento · " + (core.textoLimpo(atual.descricao) || atual.fornecedor || "Despesa"),
+    });
+    gravarPayableLocal({
+      id: atual.id,
+      valor_pago: core.round(Number(atual.valor_pago || 0) + pagar),
+      status: "PAGO",
+      data_pagamento: data || core.hojeLocal(),
+    });
+    if (movId) {
+      gravarCaixaLocal({
+        id: movId,
+        user_id: uid(),
+        tipo_conta: "PAGAR",
+        conta_id: atual.id,
+        valor: pagar,
+        descricao: "Pagamento · " + (core.textoLimpo(atual.descricao) || atual.fornecedor || "Despesa"),
+        data_movimento: (data || core.hojeLocal()) + "T12:00:00",
+        dia_operacao: data || core.hojeLocal(),
+        aprovado_caixa: true,
+        excluir_do_saldo: false,
+        estornado: false,
+        origem_chave: "novo-lancamento-" + atual.id,
+      });
+    }
+    return movId;
   }
 
   function serieDaDespesa(serieId) {
@@ -1113,6 +1250,10 @@
           </select>
           <button type="button" data-est-limpar="1">Limpar filtros</button>
         </div>
+      </div>
+      <div class="fin-lancamento-entrada">
+        <p>Despesa avulsa, sem recorrência. O lançamento entra na lista na hora.</p>
+        <button type="button" class="fin-btn-lancamento" data-est-acao="novo-lancamento">+ NOVO LANÇAMENTO</button>
       </div>
       <div class="fin-recorrencias-entrada">
         <p>Cadastros originais das despesas que se repetem.</p>
@@ -1579,7 +1720,8 @@
 
   function acoesRapidas() {
     if (ui.vista === "pagar") {
-      return `<button type="button" class="fin-btn-primary" data-est-acao="nova-despesa">Nova despesa</button>
+      return `<button type="button" class="fin-btn-lancamento" data-est-acao="novo-lancamento">+ NOVO LANÇAMENTO</button>
+        <button type="button" class="fin-btn-primary" data-est-acao="nova-despesa">Nova despesa</button>
         <button type="button" class="fin-btn-primary" data-gerenciar-recorrencias="1">GERENCIAR RECORRÊNCIAS</button>
         <button type="button" data-est-acao="gerar-recorrente">Gerar recorrentes do mês</button>`;
     }
@@ -2076,6 +2218,58 @@
           if (erroCfg) throw erroCfg;
         }
         await historico("payable", null, "despesa", { tipo, valor: total });
+      } else if (acao === "novo-lancamento") {
+        const dados = lerLancamentoAvulso(form);
+        const { data: criada, error } = await client
+          .from("payables")
+          .insert({
+            user_id: userId,
+            tipo: "UNICA",
+            descricao: dados.descricao,
+            fornecedor: dados.fornecedor,
+            payable_category: dados.categoria,
+            valor: dados.valor,
+            valor_pago: 0,
+            status: "EM_ABERTO",
+            data_lancamento: dados.emissao,
+            data_vencimento: dados.vencimento,
+            observacoes: core.packObservacoesForma(dados.forma, dados.observacoes),
+            recorrencia: null,
+            serie_recorrencia_id: null,
+            cancelado: false,
+          })
+          .select("*")
+          .single();
+        if (error) throw error;
+        gravarPayableLocal(criada);
+        await historico("payable", criada.id, "despesa_manual", {
+          valor: dados.valor,
+          forma_pagamento: dados.forma,
+          status: dados.status,
+        });
+        if (dados.status === "PAGO") await baixarLancamentoAvulso(criada, dados.valor, core.hojeLocal());
+      } else if (acao === "editar-lancamento") {
+        const atual = payables().find((p) => String(p.id) === String(form.id.value));
+        if (!atual) throw new Error("Lançamento não encontrado.");
+        if (!core.lancamentoAvulsoEditavel(atual)) {
+          throw new Error("Conta paga ou recorrente não pode ser alterada por este lançamento. O histórico permanece.");
+        }
+        const dados = lerLancamentoAvulso(form);
+        const anterior = core.unpackObservacoesForma(atual.observacoes);
+        const patch = {
+          descricao: dados.descricao,
+          fornecedor: dados.fornecedor,
+          payable_category: dados.categoria,
+          valor: dados.valor,
+          data_lancamento: dados.emissao,
+          data_vencimento: dados.vencimento,
+          observacoes: core.packObservacoesForma(dados.forma, dados.observacoes, anterior.meta),
+        };
+        const { error } = await client.from("payables").update(patch).eq("id", atual.id).eq("user_id", userId);
+        if (error) throw error;
+        gravarPayableLocal(Object.assign({}, atual, patch));
+        await historico("payable", atual.id, "edicao", { valor: dados.valor, forma_pagamento: dados.forma });
+        if (dados.status === "PAGO") await baixarLancamentoAvulso(Object.assign({}, atual, patch), dados.valor, core.hojeLocal());
       } else if (acao === "editar-recorrencia") {
         const serieId = form.serie.value;
         const descricao = String(form.descricao.value || "").trim();
@@ -2962,6 +3156,40 @@
       await recarregar();
       return;
     }
+    if (t.dataset.estAcao === "novo-lancamento") {
+      dialogPadrao("+ NOVO LANÇAMENTO", camposLancamentoAvulso(null), "novo-lancamento");
+      return;
+    }
+    if (t.dataset.lancEditar) {
+      const item = payables().find((p) => String(p.id) === String(t.dataset.lancEditar));
+      if (!item) return;
+      if (!core.lancamentoAvulsoEditavel(item)) {
+        alert("Conta paga não pode ser editada. O histórico e o Caixa permanecem.");
+        return;
+      }
+      dialogPadrao("Editar lançamento", camposLancamentoAvulso(item), "editar-lancamento");
+      return;
+    }
+    if (t.dataset.lancApagar) {
+      const item = payables().find((p) => String(p.id) === String(t.dataset.lancApagar));
+      if (!item) return;
+      if (!core.lancamentoAvulsoEditavel(item)) {
+        alert("Conta paga não pode ser excluída. O histórico e o Caixa permanecem.");
+        return;
+      }
+      if (!confirm("Excluir este lançamento avulso? A conta sai da lista de pendentes. Conta paga, Caixa e histórico permanecem.")) return;
+      try {
+        const { error } = await sb().from("payables").update({ cancelado: true }).eq("id", item.id).eq("user_id", uid());
+        if (error) throw error;
+        gravarPayableLocal({ id: item.id, cancelado: true });
+        await historico("payable", item.id, "exclusao", { cancelado: true });
+        ui.lotePagar.delete(String(item.id));
+        await recarregar();
+      } catch (err) {
+        alert(err.message || String(err));
+      }
+      return;
+    }
     if (t.dataset.estAcao === "nova-despesa") {
       const cats = (ui.extra.categorias || []).filter((c) => c.tipo === "DESPESA" && c.ativa !== false);
       const centros = (ui.extra.centros || []).filter((c) => c.ativo !== false);
@@ -3130,6 +3358,11 @@
     if (t.matches("[data-est-categoria]")) {
       ui.categoria = t.value;
       render();
+    }
+    if (t.matches("[data-fornecedor-cadastro]")) {
+      const form = t.closest("form");
+      const campo = form && form.querySelector('input[name="fornecedor"]');
+      if (campo && t.value) campo.value = t.value;
     }
     if (t.matches("[data-est-tipo-caixa]")) {
       ui.tipoCaixa = t.value;

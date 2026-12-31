@@ -93,6 +93,42 @@
     return end >= 0 ? s.slice(end + 2).trim() : s;
   }
 
+  const FORMAS_PAGAMENTO = ["PIX", "Dinheiro", "Transferência", "Boleto", "Cartão Débito", "Cartão Crédito", "Cheque"];
+
+  function unpackObservacoesForma(raw) {
+    const s = String(raw || "");
+    if (!s.startsWith("[[finmeta:")) return { forma: "", notas: s, meta: {} };
+    const end = s.indexOf("]]");
+    if (end < 0) return { forma: "", notas: s, meta: {} };
+    let meta = {};
+    try {
+      meta = JSON.parse(s.slice(10, end)) || {};
+    } catch (e) {
+      meta = {};
+    }
+    return { forma: String(meta.forma_pagamento || ""), notas: s.slice(end + 2).trim(), meta };
+  }
+
+  function packObservacoesForma(forma, notas, metaAnterior) {
+    const meta = Object.assign({}, metaAnterior || {}, {
+      forma_pagamento: String(forma || "").trim() || null,
+      lancamento_manual: true,
+    });
+    const texto = String(notas || "").trim();
+    return ("[[finmeta:" + JSON.stringify(meta) + "]]" + (texto ? " " + texto : "")).trim();
+  }
+
+  function ehLancamentoAvulso(p) {
+    if (!p || p.cancelado) return false;
+    if (ehDespesaFixa(p) || p.serie_recorrencia_id) return false;
+    const tipo = String(p.tipo || "UNICA").toUpperCase();
+    return tipo === "UNICA" || tipo === "";
+  }
+
+  function lancamentoAvulsoEditavel(p) {
+    return ehLancamentoAvulso(p) && !despesaBaixada(p);
+  }
+
   function situacaoReceber(r, apiSit, now) {
     if (r && r.cancelado) return "Cancelado";
     const sit = apiSit && typeof apiSit.situacao === "function" ? apiSit.situacao(r, now) : "";
@@ -637,6 +673,11 @@
     money,
     dataBr,
     textoLimpo,
+    FORMAS_PAGAMENTO,
+    unpackObservacoesForma,
+    packObservacoesForma,
+    ehLancamentoAvulso,
+    lancamentoAvulsoEditavel,
     situacaoReceber,
     situacaoPagar,
     valorPago,
