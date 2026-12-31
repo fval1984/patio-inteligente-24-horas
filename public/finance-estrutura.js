@@ -22,6 +22,15 @@
     relatorio: "fluxo_realizado",
     caixaMes: "",
     receberMes: "",
+    mes: "",
+    rpp: "",
+    placa: "",
+    fornecedor: "",
+    categoria: "",
+    tipoCaixa: "todos",
+    filtrosAbertos: false,
+    carregando: false,
+    aviso: null,
     extra: { contas: [], centros: [], categorias: [], historico: [], conciliacao: [] },
     pronto: false,
   };
@@ -117,30 +126,86 @@
     return diaBrasil(new Date()).slice(0, 7) || core.hojeLocal().slice(0, 7);
   }
 
+  function mesSelecionado() {
+    if (!ui.mes) ui.mes = mesAtual();
+    ui.receberMes = ui.mes;
+    ui.caixaMes = ui.mes;
+    return ui.mes;
+  }
+
   function mesCaixa() {
-    if (!ui.caixaMes) ui.caixaMes = mesAtual();
-    return ui.caixaMes;
+    return mesSelecionado();
   }
 
   function mesReceber() {
-    if (!ui.receberMes) ui.receberMes = mesAtual();
-    return ui.receberMes;
+    return mesSelecionado();
   }
 
   function mesDaTela() {
-    return ui.vista === "receber" ? mesReceber() : mesCaixa();
+    return mesSelecionado();
   }
 
   function gravarMes(ym) {
-    if (ui.vista === "receber") ui.receberMes = ym;
-    else ui.caixaMes = ym;
+    ui.mes = ym;
+    ui.receberMes = ym;
+    ui.caixaMes = ym;
   }
 
   function mudarMes(delta) {
     const [y, m] = mesDaTela().split("-").map(Number);
     const dt = new Date(y, m - 1 + delta, 1);
     gravarMes(`${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`);
-    if (ui.vista === "receber") ui.loteReceber.clear();
+    ui.loteReceber.clear();
+  }
+
+  function faixaMes(ym) {
+    const mes = ym || mesSelecionado();
+    const [y, m] = mes.split("-").map(Number);
+    const ultimo = new Date(y, m, 0).getDate();
+    return { de: `${mes}-01`, ate: `${mes}-${String(ultimo).padStart(2, "0")}` };
+  }
+
+  function aviso(tipo, texto) {
+    ui.aviso = texto ? { tipo: tipo || "ok", texto } : null;
+  }
+
+  function icone(nome) {
+    const paths = {
+      caixa: '<rect x="3" y="7" width="18" height="12" rx="2"/><path d="M3 11h18"/>',
+      receber: '<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>',
+      pagar: '<path d="M12 5v14"/><path d="M6 13l6 6 6-6"/>',
+      resultado: '<path d="M4 19h16"/><path d="M7 15l4-5 3 3 5-7"/>',
+    };
+    return `<span class="fin-dash-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${paths[nome] || paths.caixa}</svg></span>`;
+  }
+
+  function rotuloReceberTela(r) {
+    const api = sit();
+    const saldo = api ? api.saldo(r) : 0;
+    if (saldo <= 0.009 || String((r && r.status) || "").toUpperCase() === "PAGO") return "Pago";
+    const due = vencimentoReceber(r);
+    if (due && due < core.hojeLocal()) return "Vencido";
+    return "Em aberto";
+  }
+
+  function rotuloPagarTela(p) {
+    const sitP = core.situacaoPagar(p);
+    if (sitP === "Pago") return "Pago";
+    if (sitP === "Vencido") return "Vencido";
+    return "Em aberto";
+  }
+
+  function limparFiltros() {
+    ui.busca = "";
+    ui.situacao = "todos";
+    ui.cliente = "";
+    ui.rpp = "";
+    ui.placa = "";
+    ui.fornecedor = "";
+    ui.categoria = "";
+    ui.tipoCaixa = "todos";
+    ui.custom = { de: "", ate: "" };
+    ui.periodo = "mes";
   }
 
   function linhasLoteReceber() {
@@ -154,11 +219,11 @@
     const total = rows.reduce((s, r) => core.round(s + (api ? api.saldo(r) : 0)), 0);
     if (!rows.length) return "";
     return `<div class="fin-est-note fin-est-lote">
-      <strong>${rows.length}</strong> selecionada(s) · <strong>${esc(core.money(total))}</strong>
+      <span class="fin-est-lote-resumo"><strong>${rows.length}</strong> selecionada(s) · <strong>${esc(core.money(total))}</strong></span>
       <span class="fin-est-actions">
         <button type="button" data-lote-pago="1">Pago</button>
         <button type="button" data-lote-apagar="1">Apagar</button>
-        <button type="button" data-lote-voltar-faturamento="1">Voltar para Aguardando faturamento</button>
+        <button type="button" data-lote-voltar-faturamento="1">Voltar</button>
       </span>
     </div>`;
   }
@@ -183,7 +248,7 @@
     if (!anos.includes(mes.slice(0, 4))) anos.push(mes.slice(0, 4));
     anos.sort();
     const mesNum = mes.slice(5, 7);
-    return `<div class="fin-est-toolbar">
+    return `<div class="fin-est-toolbar fin-bank-period">
         <button type="button" data-fluxo-mes="-1" aria-label="Mês anterior">‹</button>
         <select data-fluxo-mes-sel aria-label="Mês">${nomes
           .map((nome, i) => {
@@ -193,7 +258,6 @@
           .join("")}</select>
         <select data-fluxo-ano aria-label="Ano">${anos.map((ano) => `<option value="${esc(ano)}" ${ano === mes.slice(0, 4) ? "selected" : ""}>${esc(ano)}</option>`).join("")}</select>
         <button type="button" data-fluxo-mes="1" aria-label="Próximo mês">›</button>
-        <strong>${esc(rotuloMes(mes))}</strong>
       </div>`;
   }
 
@@ -226,7 +290,7 @@
 
   function pill(texto) {
     const t = String(texto || "");
-    const cls = /Recebido|Pago/.test(t) ? "is-ok" : /Vencido|Cancelado/.test(t) ? "is-bad" : "is-wait";
+    const cls = /Recebido|Pago|Entrada/.test(t) ? "is-ok" : /Vencido|Cancelado|Atrasado|Saída/.test(t) ? "is-bad" : "is-wait";
     return `<span class="fin-est-pill ${cls}">${esc(t)}</span>`;
   }
 
@@ -274,11 +338,20 @@
   }
 
   async function recarregar() {
-    if (typeof window.refreshFinanceData === "function") {
-      await window.refreshFinanceData({ preserveView: true });
-    }
-    await carregarExtra();
+    ui.carregando = true;
     render();
+    try {
+      if (typeof window.refreshFinanceData === "function") {
+        await window.refreshFinanceData({ preserveView: true });
+      }
+      await carregarExtra();
+      if (!ui.aviso) aviso("ok", "Dados atualizados.");
+    } catch (err) {
+      aviso("err", err.message || "Não foi possível atualizar o financeiro.");
+    } finally {
+      ui.carregando = false;
+      render();
+    }
   }
 
   function root() {
@@ -309,15 +382,27 @@
     if (!view) return;
     ui.vista = vista || ui.vista || "receber";
     if (ui.vista === "caderneta" || ui.vista === "visao") ui.vista = "receber";
-    if (!["receber", "pagar", "caixa"].includes(ui.vista)) ui.vista = "receber";
+    if (!["receber", "pagar", "caixa", "conciliacao", "relatorios", "config"].includes(ui.vista)) ui.vista = "receber";
     if (!view.classList.contains("fin-estrutura-on")) view.classList.add("fin-estrutura-on");
     if (view.classList.contains("caixa-op-on")) view.classList.remove("caixa-op-on");
     const titulo = document.getElementById("agPageTitle");
-    const rotulo = Object.fromEntries(core.ABAS)[ui.vista];
-    if (titulo && rotulo) titulo.textContent = rotulo;
+    if (titulo) titulo.textContent = "Financeiro";
+    const sub = document.getElementById("agPageSubtitle") || document.getElementById("finModuleSubtitle");
+    if (sub) sub.textContent = "Gestão financeira do Amplipátio";
     ensureRoot();
+    ui.carregando = !ui.pronto;
     render();
-    carregarExtra().then(render).catch((err) => console.error("financeiro", err));
+    carregarExtra()
+      .then(() => {
+        ui.carregando = false;
+        render();
+      })
+      .catch((err) => {
+        ui.carregando = false;
+        aviso("err", err.message || "Não foi possível carregar os dados financeiros.");
+        render();
+        console.error("financeiro", err);
+      });
   }
 
   function filtrosPeriodo() {
@@ -445,74 +530,174 @@
     });
   }
 
-  function listaReceber() {
+  function cobrancasFaturadas() {
+    return receivables().filter((r) => r && !r.cancelado && cobrancaFaturada(r));
+  }
+
+  function listaReceberDoMes() {
     const mes = mesReceber();
-    return listaReceberAberta()
+    return cobrancasFaturadas()
       .filter((r) => dataFaturamentoDe(r).slice(0, 7) === mes)
       .sort((a, b) => String(dataFaturamentoDe(b)).localeCompare(String(dataFaturamentoDe(a))));
+  }
+
+  function listaReceber() {
+    const api = sit();
+    const q = ui.busca.trim().toLowerCase();
+    const status = ui.situacao === "todos" ? "pendentes" : ui.situacao;
+    return listaReceberDoMes().filter((r) => {
+      const v = veiculoDe(r.vehicle_id);
+      const rotulo = rotuloReceberTela(r);
+      if (status === "pendentes" && !(api && api.saldo(r) > 0.009)) return false;
+      if (status === "Em aberto" && rotulo !== "Em aberto") return false;
+      if (status === "Vencido" && rotulo !== "Vencido") return false;
+      if (status === "Pago" && rotulo !== "Pago") return false;
+      if (ui.cliente && clienteDe(r) !== ui.cliente) return false;
+      if (ui.rpp && rppDe(r, v) !== ui.rpp) return false;
+      if (ui.placa && String((v && v.placa) || "").toLowerCase() !== ui.placa.trim().toLowerCase()) return false;
+      if (!q) return true;
+      return `${clienteDe(r)} ${rppDe(r, v)} ${(v && v.placa) || ""} ${veiculoRotulo(v)} ${descricaoReceber(r)}`.toLowerCase().includes(q);
+    });
+  }
+
+  function opcoesUnicas(valores, atual, vazio) {
+    const lista = Array.from(new Set(valores.filter(Boolean))).sort((a, b) => String(a).localeCompare(String(b), "pt-BR"));
+    return `<option value="">${esc(vazio)}</option>${lista
+      .map((item) => `<option value="${esc(item)}" ${item === atual ? "selected" : ""}>${esc(item)}</option>`)
+      .join("")}`;
+  }
+
+  function acoesReceber(r, v, aberto) {
+    if (!aberto) return `<span class="fin-card-meta">Sem ação pendente</span>`;
+    return `<button type="button" data-fluxo-editar="${esc(r.id)}">Editar</button>
+      ${v ? `<button type="button" data-fluxo-voltar-faturamento="${esc(r.id)}">Voltar</button>` : ""}
+      <button type="button" class="fin-btn-danger" data-fluxo-apagar-cobranca="${esc(r.id)}">Apagar</button>
+      <button type="button" class="fin-btn-in" data-fluxo-pago="${esc(r.id)}">Pago</button>`;
   }
 
   function renderReceber() {
     const api = sit();
     const mes = mesReceber();
     const abertas = listaReceberAberta();
+    const doMes = listaReceberDoMes();
     const rows = listaReceber();
-    const totalMes = rows.reduce((s, r) => core.round(s + api.saldo(r)), 0);
-    const totalGeral = abertas.reduce((s, r) => core.round(s + api.saldo(r)), 0);
-    const anos = abertas.map((r) => dataFaturamentoDe(r).slice(0, 4)).filter(Boolean);
     const hoje = core.hojeLocal();
+    const totalAberto = abertas.reduce((s, r) => core.round(s + api.saldo(r)), 0);
     const totalVencido = abertas
       .filter((r) => vencimentoReceber(r) && vencimentoReceber(r) < hoje)
       .reduce((s, r) => core.round(s + api.saldo(r)), 0);
-    const idsExibidos = rows.map((r) => String(r.id));
+    const faturadoMes = doMes.reduce((s, r) => core.round(s + (api ? api.valorFaturado(r) : Number(r.valor || 0))), 0);
+    const pendentes = abertas.length;
+    const idsExibidos = rows.filter((r) => api && api.saldo(r) > 0.009).map((r) => String(r.id));
     const todosMarcados = idsExibidos.length > 0 && idsExibidos.every((id) => ui.loteReceber.has(id));
-    return `${navegacaoMes(mes, anos)}
-      <div class="fin-est-toolbar"><button type="button" data-est-acao="nova-receita">Nova receita</button></div>
-      <div class="fin-est-note">Total a receber no mês: <strong>${esc(core.money(totalMes))}</strong></div>
-      <div class="fin-est-note">Total geral a receber, incluindo meses anteriores: <strong>${esc(core.money(totalGeral))}</strong></div>
-      <div class="fin-est-note">Total vencido: <strong>${esc(core.money(totalVencido))}</strong></div>
+    const clientes = doMes.map((r) => clienteDe(r));
+    const rpps = doMes.map((r) => rppDe(r, veiculoDe(r.vehicle_id)));
+    const placas = doMes.map((r) => {
+      const v = veiculoDe(r.vehicle_id);
+      return (v && v.placa) || "";
+    });
+    const linhas = rows
+      .map((r) => {
+        const v = veiculoDe(r.vehicle_id);
+        const saldo = api.saldo(r);
+        const aberto = saldo > 0.009;
+        const valor = aberto ? saldo : api.valorFaturado(r);
+        const rotulo = rotuloReceberTela(r);
+        const link = v ? ` data-est-ficha="${esc(v.id)}"` : "";
+        return { r, v, aberto, valor, rotulo, link };
+      });
+    return `<div class="fin-mini-kpis">
+        <div class="fin-mini-kpi is-wait"><span>Em aberto</span><strong>${esc(core.money(totalAberto))}</strong></div>
+        <div class="fin-mini-kpi is-late"><span>Vencido</span><strong>${esc(core.money(totalVencido))}</strong></div>
+        <div class="fin-mini-kpi"><span>Faturado no mês</span><strong>${esc(core.money(faturadoMes))}</strong></div>
+        <div class="fin-mini-kpi is-wait"><span>Pendentes</span><strong>${esc(String(pendentes))}</strong></div>
+      </div>
+      <div class="fin-filter-panel" ${ui.filtrosAbertos ? "" : "hidden"}>
+        <div class="fin-est-toolbar">
+          <input type="search" data-est-busca placeholder="Pesquisar cliente, RPP, placa ou veículo" value="${esc(ui.busca)}">
+          <select data-est-cliente-filtro>${opcoesUnicas(clientes, ui.cliente, "Cliente")}</select>
+          <select data-est-rpp>${opcoesUnicas(rpps, ui.rpp, "RPP")}</select>
+          <select data-est-placa>${opcoesUnicas(placas, ui.placa, "Placa")}</select>
+          <select data-est-situacao>
+            <option value="pendentes" ${ui.situacao === "todos" || ui.situacao === "pendentes" ? "selected" : ""}>Pendentes</option>
+            <option value="Em aberto" ${ui.situacao === "Em aberto" ? "selected" : ""}>Em aberto</option>
+            <option value="Vencido" ${ui.situacao === "Vencido" ? "selected" : ""}>Vencido</option>
+            <option value="Pago" ${ui.situacao === "Pago" ? "selected" : ""}>Pago</option>
+          </select>
+          <button type="button" data-est-limpar="1">Limpar filtros</button>
+        </div>
+      </div>
       ${resumoLoteReceber()}
-      <div class="fin-est-table-wrap"><table class="fin-est-table fin-est-fluxo fin-est-fluxo-receber"><thead><tr>
+      <div class="fin-est-table-wrap fin-table-desktop"><table class="fin-est-table fin-est-fluxo fin-est-fluxo-receber"><thead><tr>
         <th><input type="checkbox" data-receber-sel-todos ${todosMarcados ? "checked" : ""} aria-label="Marcar ou desmarcar as cobranças deste mês"></th>
-        <th>Data do faturamento</th><th>Vencimento</th><th>RPP</th><th>Veículo e placa</th><th>Valor</th><th>Status</th><th>Ações</th>
+        <th>Faturamento</th><th>Vencimento</th><th>RPP</th><th>Veículo e placa</th><th>Cliente/responsável</th><th class="fin-num">Valor</th><th>Situação</th><th>Ações</th>
       </tr></thead><tbody>
       ${
-        rows
-          .map((r) => {
-            const v = veiculoDe(r.vehicle_id);
-            const saldo = api.saldo(r);
-            const link = v ? ` data-est-ficha="${esc(v.id)}"` : "";
-            return `<tr>
-              <td><input type="checkbox" data-receber-sel="${esc(r.id)}" ${ui.loteReceber.has(String(r.id)) ? "checked" : ""} aria-label="Selecionar cobrança"></td>
+        linhas
+          .map(({ r, v, aberto, valor, rotulo, link }) => `<tr class="${rotulo === "Vencido" ? "is-late" : ""} ${rotulo === "Pago" ? "is-paid" : ""}">
+              <td>${aberto ? `<input type="checkbox" data-receber-sel="${esc(r.id)}" ${ui.loteReceber.has(String(r.id)) ? "checked" : ""} aria-label="Selecionar cobrança">` : ""}</td>
               <td>${esc(core.dataBr(dataFaturamentoDe(r)))}</td>
               <td>${esc(core.dataBr(vencimentoReceber(r)))}</td>
               <td><button type="button" class="fin-est-link"${link}>${esc(rppDe(r, v))}</button></td>
               <td><button type="button" class="fin-est-link"${link}>${esc(veiculoRotulo(v))}</button></td>
-              <td>${esc(core.money(saldo))}</td>
-              <td>${esc(api.situacao(r))}</td>
-              <td class="fin-est-actions">
-                <button type="button" data-fluxo-editar="${esc(r.id)}">Editar</button>
-                ${v ? `<button type="button" data-fluxo-voltar-faturamento="${esc(r.id)}">Voltar</button>` : ""}
-                <button type="button" data-fluxo-apagar-cobranca="${esc(r.id)}">Apagar</button>
-                <button type="button" data-fluxo-pago="${esc(r.id)}">Pago</button>
-              </td>
-            </tr>`;
-          })
-          .join("") || `<tr><td colspan="8" class="fin-est-vazio">Nenhuma cobrança em aberto neste mês.</td></tr>`
+              <td>${esc(clienteDe(r))}</td>
+              <td class="fin-num">${esc(core.money(valor))}</td>
+              <td>${pill(rotulo)}</td>
+              <td class="fin-est-actions">${acoesReceber(r, v, aberto)}</td>
+            </tr>`)
+          .join("") || `<tr><td colspan="9" class="fin-est-vazio"><div class="fin-empty">Nenhuma cobrança neste filtro.</div></td></tr>`
       }
-      </tbody></table></div>`;
+      </tbody></table></div>
+      <div class="fin-cards-mobile">
+        ${
+          linhas
+            .map(({ r, v, aberto, valor, rotulo, link }) => `<article class="fin-row-card ${rotulo === "Vencido" ? "is-late" : ""}">
+              <header>
+                <label>${aberto ? `<input type="checkbox" data-receber-sel="${esc(r.id)}" ${ui.loteReceber.has(String(r.id)) ? "checked" : ""} aria-label="Selecionar cobrança">` : ""} <button type="button" class="fin-est-link"${link}>${esc(rppDe(r, v))}</button></label>
+                ${pill(rotulo)}
+              </header>
+              <div class="fin-card-meta">${esc(core.dataBr(dataFaturamentoDe(r)))} · vence ${esc(core.dataBr(vencimentoReceber(r)))}</div>
+              <div>${esc(veiculoRotulo(v))}</div>
+              <div class="fin-card-meta">${esc(clienteDe(r))}</div>
+              <div class="fin-card-value">${esc(core.money(valor))}</div>
+              <div class="fin-est-actions">${acoesReceber(r, v, aberto)}</div>
+            </article>`)
+            .join("") || `<div class="fin-empty">Nenhuma cobrança neste filtro.</div>`
+        }
+      </div>`;
   }
 
   function listaPagarAberta() {
-    const q = ui.busca.trim().toLowerCase();
     const mes = core.mesAtualLocal();
     return payables()
       .filter((p) => core.despesaVisivelContasPagar(p, mes))
-      .filter((p) => {
-        if (!q) return true;
-        return `${p.fornecedor || ""} ${core.textoLimpo(p.descricao)} ${p.payable_category || ""}`.toLowerCase().includes(q);
-      })
       .sort((a, b) => String(a.data_vencimento || "").localeCompare(String(b.data_vencimento || "")));
+  }
+
+  function listaPagar() {
+    const q = ui.busca.trim().toLowerCase();
+    const status = ui.situacao;
+    const mes = mesSelecionado();
+    const base =
+      status === "Pago"
+        ? payables().filter((p) => p && !p.cancelado && core.saldoPagar(p) <= 0.009 && core.competenciaDespesa(p) === mes && !core.despesaFixaFutura(p, core.mesAtualLocal()))
+        : listaPagarAberta();
+    return base.filter((p) => {
+      const rotulo = rotuloPagarTela(p);
+      if (status === "Em aberto" && rotulo !== "Em aberto") return false;
+      if (status === "Vencido" && rotulo !== "Vencido") return false;
+      if (ui.fornecedor && String(p.fornecedor || "") !== ui.fornecedor) return false;
+      if (ui.categoria && String(p.payable_category || "") !== ui.categoria) return false;
+      if (!q) return true;
+      return `${p.fornecedor || ""} ${core.textoLimpo(p.descricao)} ${p.payable_category || ""}`.toLowerCase().includes(q);
+    });
+  }
+
+  function pagoNoMes(mes) {
+    const faixa = faixaMes(mes);
+    return cash()
+      .filter((m) => core.movimentoRealizado(m) && !core.ehEntrada(m) && !m.estorno_de && !m.estornado && core.dentro(diaBrasil(m.data_movimento), faixa))
+      .reduce((s, m) => core.round(s + Number(m.valor || 0)), 0);
   }
 
   function linhasLotePagar() {
@@ -524,63 +709,117 @@
     const total = rows.reduce((s, p) => core.round(s + core.saldoPagar(p)), 0);
     if (!rows.length) return "";
     return `<div class="fin-est-note fin-est-lote">
-      <strong>${rows.length}</strong> selecionada(s) · <strong>${esc(core.money(total))}</strong>
+      <span class="fin-est-lote-resumo"><strong>${rows.length}</strong> selecionada(s) · <strong>${esc(core.money(total))}</strong></span>
       <span class="fin-est-actions">
         <button type="button" data-lote-pagar="1">Pagar</button>
       </span>
     </div>`;
   }
 
+  function acoesPagar(p, aberto) {
+    if (!aberto) return `<button type="button" data-est-hist="payable" data-est-id="${esc(p.id)}">Histórico</button>`;
+    return `<button type="button" class="fin-btn-out" data-est-pagar="${esc(p.id)}">Pagar</button>
+      <button type="button" data-est-hist="payable" data-est-id="${esc(p.id)}">Histórico</button>`;
+  }
+
   function renderPagar() {
-    const rows = listaPagarAberta();
+    const rows = listaPagar();
+    const abertas = listaPagarAberta();
     const ind = core.indicadoresContasPagar(payables());
-    const idsExibidos = rows.map((p) => String(p.id));
+    const idsExibidos = rows.filter((p) => core.saldoPagar(p) > 0.009).map((p) => String(p.id));
     const todosMarcados = idsExibidos.length > 0 && idsExibidos.every((id) => ui.lotePagar.has(id));
-    return `<div class="fin-est-toolbar">
-        <input type="search" data-est-busca placeholder="Fornecedor, descrição ou categoria" value="${esc(ui.busca)}">
-        <button type="button" data-est-acao="nova-despesa">Nova despesa</button>
-        <button type="button" data-est-acao="gerar-recorrente">Gerar recorrentes do mês</button>
-      </div>
-      <div class="fin-est-kpis fin-est-pagar-kpis">
-        <div class="fin-est-kpi"><span>Total a pagar no mês atual</span><strong>${esc(core.money(ind.mesAtual))}</strong></div>
-        <div class="fin-est-kpi"><span>Total em atraso</span><strong>${esc(core.money(ind.atraso))}</strong></div>
-        <div class="fin-est-kpi"><span>Total geral em aberto</span><strong>${esc(core.money(ind.geral))}</strong></div>
+    const fornecedores = payables().map((p) => p.fornecedor || "");
+    const categorias = payables().map((p) => p.payable_category || "");
+    return `<div class="fin-mini-kpis">
+        <div class="fin-mini-kpi is-wait"><span>Em aberto</span><strong>${esc(core.money(ind.geral))}</strong></div>
+        <div class="fin-mini-kpi is-late"><span>Vencido</span><strong>${esc(core.money(ind.atraso))}</strong></div>
+        <div class="fin-mini-kpi is-out"><span>Pago no mês</span><strong>${esc(core.money(pagoNoMes(mesSelecionado())))}</strong></div>
+        <div class="fin-mini-kpi is-wait"><span>Pendentes</span><strong>${esc(String(abertas.length))}</strong></div>
       </div>
       <div class="fin-est-note">Despesas fixas do mês atual e despesas não pagas dos meses anteriores. Meses futuros ficam fora desta lista e destes totais.</div>
+      <div class="fin-filter-panel" ${ui.filtrosAbertos ? "" : "hidden"}>
+        <div class="fin-est-toolbar">
+          <input type="search" data-est-busca placeholder="Fornecedor, descrição ou categoria" value="${esc(ui.busca)}">
+          <select data-est-fornecedor>${opcoesUnicas(fornecedores, ui.fornecedor, "Fornecedor")}</select>
+          <select data-est-categoria>${opcoesUnicas(categorias, ui.categoria, "Categoria")}</select>
+          <select data-est-situacao>
+            <option value="todos" ${ui.situacao === "todos" ? "selected" : ""}>Pendentes</option>
+            <option value="Em aberto" ${ui.situacao === "Em aberto" ? "selected" : ""}>Em aberto</option>
+            <option value="Vencido" ${ui.situacao === "Vencido" ? "selected" : ""}>Vencido</option>
+            <option value="Pago" ${ui.situacao === "Pago" ? "selected" : ""}>Pago</option>
+          </select>
+          <button type="button" data-est-limpar="1">Limpar filtros</button>
+        </div>
+      </div>
       ${resumoLotePagar()}
-      <div class="fin-est-table-wrap"><table class="fin-est-table"><thead><tr>
+      <div class="fin-est-table-wrap fin-table-desktop"><table class="fin-est-table"><thead><tr>
         <th><input type="checkbox" data-pagar-sel-todos ${todosMarcados ? "checked" : ""} aria-label="Marcar ou desmarcar as contas a pagar"></th>
-        <th>Descrição</th><th>Fornecedor</th><th>Categoria</th><th>Vencimento</th><th>Valor</th><th>Status</th><th>Ações</th>
+        <th>Descrição</th><th>Fornecedor</th><th>Categoria</th><th>Vencimento</th><th class="fin-num">Valor</th><th>Status</th><th>Ações</th>
       </tr></thead><tbody>
       ${
         rows
           .map((p) => {
             const saldo = core.saldoPagar(p);
-            const situacao = core.situacaoPagar(p);
-            return `<tr>
-              <td><input type="checkbox" data-pagar-sel="${esc(p.id)}" ${ui.lotePagar.has(String(p.id)) ? "checked" : ""} aria-label="Selecionar conta a pagar"></td>
+            const aberto = saldo > 0.009;
+            const situacao = rotuloPagarTela(p);
+            return `<tr class="${situacao === "Vencido" ? "is-late" : ""} ${situacao === "Pago" ? "is-paid" : ""}">
+              <td>${aberto ? `<input type="checkbox" data-pagar-sel="${esc(p.id)}" ${ui.lotePagar.has(String(p.id)) ? "checked" : ""} aria-label="Selecionar conta a pagar">` : ""}</td>
               <td>${esc(core.textoLimpo(p.descricao) || "—")}</td>
               <td>${esc(p.fornecedor || "—")}</td>
               <td>${esc(p.payable_category || "—")}</td>
               <td>${esc(core.dataBr(p.data_vencimento))}</td>
-              <td>${esc(core.money(saldo))}</td>
+              <td class="fin-num">${esc(core.money(aberto ? saldo : p.valor))}</td>
               <td>${pill(situacao)}</td>
-              <td>
-                <button type="button" data-est-pagar="${esc(p.id)}">Pagar</button>
-                <button type="button" data-est-hist="payable" data-est-id="${esc(p.id)}">Histórico</button>
-              </td>
+              <td class="fin-est-actions">${acoesPagar(p, aberto)}</td>
             </tr>`;
           })
-          .join("") || `<tr><td colspan="8">Nenhuma obrigação em aberto.</td></tr>`
+          .join("") || `<tr><td colspan="8"><div class="fin-empty">Nenhuma obrigação neste filtro.</div></td></tr>`
       }
-      </tbody></table></div>`;
+      </tbody></table></div>
+      <div class="fin-cards-mobile">
+        ${
+          rows
+            .map((p) => {
+              const saldo = core.saldoPagar(p);
+              const aberto = saldo > 0.009;
+              const situacao = rotuloPagarTela(p);
+              return `<article class="fin-row-card ${situacao === "Vencido" ? "is-late" : ""}">
+                <header>
+                  <label>${aberto ? `<input type="checkbox" data-pagar-sel="${esc(p.id)}" ${ui.lotePagar.has(String(p.id)) ? "checked" : ""}>` : ""} ${esc(core.textoLimpo(p.descricao) || "Despesa")}</label>
+                  ${pill(situacao)}
+                </header>
+                <div class="fin-card-meta">${esc(p.fornecedor || "Sem fornecedor")} · ${esc(p.payable_category || "Sem categoria")}</div>
+                <div class="fin-card-meta">Vence ${esc(core.dataBr(p.data_vencimento))}</div>
+                <div class="fin-card-value">${esc(core.money(aberto ? saldo : p.valor))}</div>
+                <div class="fin-est-actions">${acoesPagar(p, aberto)}</div>
+              </article>`;
+            })
+            .join("") || `<div class="fin-empty">Nenhuma obrigação neste filtro.</div>`
+        }
+      </div>`;
+  }
+
+  function faixaCaixa() {
+    if (ui.periodo === "personalizado" && (ui.custom.de || ui.custom.ate)) return core.periodo("personalizado", ui.custom);
+    if (ui.periodo && ui.periodo !== "mes") return core.periodo(ui.periodo, ui.custom);
+    return faixaMes(mesCaixa());
   }
 
   function linhasCaixa() {
-    const mes = mesCaixa();
+    const faixa = faixaCaixa();
+    const q = ui.busca.trim().toLowerCase();
     return cash()
       .filter((m) => core.movimentoRealizado(m) && !m.estorno_de && !m.estornado)
-      .filter((m) => diaBrasil(m.data_movimento).slice(0, 7) === mes)
+      .filter((m) => core.dentro(diaBrasil(m.data_movimento), faixa))
+      .filter((m) => {
+        if (ui.tipoCaixa === "entrada" && !core.ehEntrada(m)) return false;
+        if (ui.tipoCaixa === "saida" && core.ehEntrada(m)) return false;
+        if (ui.categoria && categoriaCaixa(m) !== ui.categoria) return false;
+        if (!q) return true;
+        const info = core.ehEntrada(m) ? recebimentoDe(m) : { rec: null, vehicle: null };
+        const ref = info.rec ? rppDe(info.rec, info.vehicle) : "";
+        return `${core.textoLimpo(m.descricao)} ${categoriaCaixa(m)} ${ref}`.toLowerCase().includes(q);
+      })
       .sort((a, b) => String(diaBrasil(b.data_movimento)).localeCompare(String(diaBrasil(a.data_movimento))) || String(b.data_movimento).localeCompare(String(a.data_movimento)));
   }
 
@@ -612,18 +851,61 @@
     return (pag && pag.payable_category) || "Pagamento";
   }
 
+  function acoesCaixa(m, entrada, vehicle) {
+    return `${entrada ? `<button type="button" data-fluxo-editar-receb="${esc(m.id)}">Editar</button>` : ""}
+      <button type="button" data-fluxo-voltar-pago="${esc(m.id)}">Voltar</button>
+      ${ehAdministrador() && vehicle ? `<button type="button" class="fin-btn-danger" data-fluxo-apagar-veiculo="${esc(vehicle.id)}">Apagar</button>` : ""}`;
+  }
+
+  function referenciaCaixa(m) {
+    if (!core.ehEntrada(m)) {
+      const pag = payables().find((p) => String(p.id) === String(m.conta_id));
+      return (pag && (pag.fornecedor || core.textoLimpo(pag.descricao))) || "—";
+    }
+    const info = recebimentoDe(m);
+    return info.rec ? rppDe(info.rec, info.vehicle) : "—";
+  }
+
   function renderCaixa() {
     const mes = mesCaixa();
     const linhas = linhasCaixa();
     const resumo = resumoCaixaMes(mes);
-    const anos = cash().map((m) => diaBrasil(m.data_movimento).slice(0, 4)).filter(Boolean);
-    return `${navegacaoMes(mes, anos)}
-      <div class="fin-est-note">Saldo anterior: <strong>${esc(core.money(resumo.anterior))}</strong></div>
-      <div class="fin-est-note">Total de entradas: <strong>${esc(core.money(resumo.entradas))}</strong></div>
-      <div class="fin-est-note">Total de saídas: <strong>${esc(core.money(resumo.saidas))}</strong></div>
-      <div class="fin-est-note">Saldo atual: <strong>${esc(core.money(resumo.atual))}</strong></div>
-      <div class="fin-est-table-wrap"><table class="fin-est-table fin-est-fluxo fin-est-fluxo-caixa"><thead><tr>
-        <th>Data da movimentação</th><th>Descrição</th><th>Categoria</th><th>Entrada</th><th>Saída</th><th>Ações</th>
+    const categorias = cash()
+      .filter((m) => core.movimentoRealizado(m) && !m.estorno_de && !m.estornado && diaBrasil(m.data_movimento).slice(0, 7) === mes)
+      .map((m) => categoriaCaixa(m));
+    return `<div class="fin-mini-kpis">
+        <div class="fin-mini-kpi"><span>Saldo anterior</span><strong>${esc(core.money(resumo.anterior))}</strong></div>
+        <div class="fin-mini-kpi is-in"><span>Entradas</span><strong>${esc(core.money(resumo.entradas))}</strong></div>
+        <div class="fin-mini-kpi is-out"><span>Saídas</span><strong>${esc(core.money(resumo.saidas))}</strong></div>
+        <div class="fin-mini-kpi"><span>Saldo atual</span><strong>${esc(core.money(resumo.atual))}</strong></div>
+      </div>
+      <div class="fin-filter-panel" ${ui.filtrosAbertos ? "" : "hidden"}>
+        <div class="fin-est-toolbar">
+          <input type="search" data-est-busca placeholder="Descrição, categoria ou RPP" value="${esc(ui.busca)}">
+          <select data-est-periodo-caixa>
+            <option value="mes" ${ui.periodo === "mes" ? "selected" : ""}>Mês selecionado</option>
+            <option value="hoje" ${ui.periodo === "hoje" ? "selected" : ""}>Hoje</option>
+            <option value="semana" ${ui.periodo === "semana" ? "selected" : ""}>Esta semana</option>
+            <option value="mes_anterior" ${ui.periodo === "mes_anterior" ? "selected" : ""}>Mês anterior</option>
+            <option value="ano" ${ui.periodo === "ano" ? "selected" : ""}>Este ano</option>
+            <option value="personalizado" ${ui.periodo === "personalizado" ? "selected" : ""}>Período personalizado</option>
+          </select>
+          ${
+            ui.periodo === "personalizado"
+              ? `<input type="date" data-est-de value="${esc(ui.custom.de)}"><input type="date" data-est-ate value="${esc(ui.custom.ate)}">`
+              : ""
+          }
+          <select data-est-categoria>${opcoesUnicas(categorias, ui.categoria, "Categoria")}</select>
+          <select data-est-tipo-caixa>
+            <option value="todos" ${ui.tipoCaixa === "todos" ? "selected" : ""}>Todos os tipos</option>
+            <option value="entrada" ${ui.tipoCaixa === "entrada" ? "selected" : ""}>Entrada</option>
+            <option value="saida" ${ui.tipoCaixa === "saida" ? "selected" : ""}>Saída</option>
+          </select>
+          <button type="button" data-est-limpar="1">Limpar filtros</button>
+        </div>
+      </div>
+      <div class="fin-est-table-wrap fin-table-desktop"><table class="fin-est-table fin-est-fluxo fin-est-fluxo-caixa"><thead><tr>
+        <th>Data</th><th>Descrição</th><th>Categoria</th><th>Referência/RPP</th><th class="fin-num">Valor</th><th>Tipo</th><th>Ações</th>
       </tr></thead><tbody>
       ${
         linhas
@@ -635,18 +917,36 @@
               <td>${esc(core.dataBr(diaBrasil(m.data_movimento)))}</td>
               <td>${esc(desc)}</td>
               <td>${esc(categoriaCaixa(m))}</td>
-              <td>${entrada ? esc(core.money(m.valor)) : "—"}</td>
-              <td>${entrada ? "—" : esc(core.money(m.valor))}</td>
-              <td class="fin-est-actions">
-                ${entrada ? `<button type="button" data-fluxo-editar-receb="${esc(m.id)}">Editar</button>` : ""}
-                <button type="button" data-fluxo-voltar-pago="${esc(m.id)}">Voltar</button>
-                ${ehAdministrador() && info.vehicle ? `<button type="button" data-fluxo-apagar-veiculo="${esc(info.vehicle.id)}">Apagar</button>` : ""}
-              </td>
+              <td>${esc(referenciaCaixa(m))}</td>
+              <td class="fin-num ${entrada ? "fin-in" : "fin-out"}">${entrada ? "+" : "−"} ${esc(core.money(m.valor))}</td>
+              <td>${pill(entrada ? "Entrada" : "Saída")}</td>
+              <td class="fin-est-actions">${acoesCaixa(m, entrada, info.vehicle)}</td>
             </tr>`;
           })
-          .join("") || `<tr><td colspan="6" class="fin-est-vazio">Nenhuma movimentação neste mês.</td></tr>`
+          .join("") || `<tr><td colspan="7" class="fin-est-vazio"><div class="fin-empty">Nenhuma movimentação neste período.</div></td></tr>`
       }
-      </tbody></table></div>`;
+      </tbody></table></div>
+      <div class="fin-cards-mobile">
+        ${
+          linhas
+            .map((m) => {
+              const entrada = core.ehEntrada(m);
+              const info = entrada ? recebimentoDe(m) : { vehicle: null };
+              const desc = core.textoLimpo(m.descricao) || (entrada ? "Recebimento" : "Pagamento");
+              return `<article class="fin-row-card">
+                <header>
+                  <strong>${esc(desc)}</strong>
+                  ${pill(entrada ? "Entrada" : "Saída")}
+                </header>
+                <div class="fin-card-meta">${esc(core.dataBr(diaBrasil(m.data_movimento)))} · ${esc(categoriaCaixa(m))}</div>
+                <div class="fin-card-meta">${esc(referenciaCaixa(m))}</div>
+                <div class="fin-card-value ${entrada ? "fin-in" : "fin-out"}">${entrada ? "+" : "−"} ${esc(core.money(m.valor))}</div>
+                <div class="fin-est-actions">${acoesCaixa(m, entrada, info.vehicle)}</div>
+              </article>`;
+            })
+            .join("") || `<div class="fin-empty">Nenhuma movimentação neste período.</div>`
+        }
+      </div>`;
   }
 
   function clientesCaderneta() {
@@ -911,10 +1211,60 @@
     </div>`;
   }
 
+  function painelDashboard() {
+    const api = sit();
+    const mes = mesSelecionado();
+    const faixa = faixaMes(mes);
+    const saldo = cash().reduce((s, m) => {
+      if (!core.movimentoRealizado(m)) return s;
+      return core.round(s + (core.ehEntrada(m) ? Number(m.valor || 0) : -Number(m.valor || 0)));
+    }, 0);
+    const abertas = listaReceberAberta();
+    const aReceber = abertas.reduce((s, r) => core.round(s + (api ? api.saldo(r) : 0)), 0);
+    const hoje = core.hojeLocal();
+    const receberVencido = abertas
+      .filter((r) => vencimentoReceber(r) && vencimentoReceber(r) < hoje)
+      .reduce((s, r) => core.round(s + (api ? api.saldo(r) : 0)), 0);
+    const pagar = core.indicadoresContasPagar(payables());
+    const resumo = resumoCaixaMes(mes);
+    const resultado = core.round(resumo.entradas - resumo.saidas);
+    const cards = [
+      ["saldo", "caixa", "Saldo em Caixa", saldo, "Somente entradas e saídas realizadas", saldo < 0 ? "Saldo negativo" : "Dinheiro disponível", ""],
+      ["a_receber", "receber", "Contas a Receber", aReceber, `${abertas.length} pendente(s)`, receberVencido > 0 ? `${core.money(receberVencido)} vencido` : "Nada vencido", receberVencido > 0 ? "is-late" : "is-wait"],
+      ["desp_pagar", "pagar", "Contas a Pagar", pagar.geral, "Despesas pendentes do mês atual e anteriores", pagar.atraso > 0 ? `${core.money(pagar.atraso)} vencido` : "Nada vencido", pagar.atraso > 0 ? "is-late" : "is-wait"],
+      ["resultado", "resultado", "Resultado do Mês", resultado, `${rotuloMes(mes)} · entradas menos saídas realizadas`, resultado < 0 ? "Mês negativo" : "Mês positivo", resultado < 0 ? "is-out" : "is-in"],
+    ];
+    return `<div class="fin-dash">${cards
+      .map(
+        ([id, ico, titulo, valor, complemento, situacao, cls]) =>
+          `<button type="button" class="fin-dash-card ${cls}" data-est-kpi="${id}">
+            <div class="fin-dash-top">${icone(ico)}<span class="fin-dash-label">${esc(titulo)}</span></div>
+            <strong>${esc(core.money(valor))}</strong>
+            <em>${esc(complemento)}</em>
+            <em>${esc(situacao)}</em>
+          </button>`
+      )
+      .join("")}</div>`;
+  }
+
+  function acoesRapidas() {
+    if (ui.vista === "pagar") {
+      return `<button type="button" class="fin-btn-primary" data-est-acao="nova-despesa">Nova despesa</button>
+        <button type="button" data-est-acao="gerar-recorrente">Gerar recorrentes do mês</button>`;
+    }
+    if (ui.vista === "receber") {
+      return `<button type="button" class="fin-btn-primary" data-est-acao="nova-receita">Nova receita</button>`;
+    }
+    return "";
+  }
+
   function render() {
     const el = ensureRoot();
     if (!el) return;
-    const titulos = Object.fromEntries(core.ABAS);
+    const anos = []
+      .concat(receivables().map((r) => dataFaturamentoDe(r).slice(0, 4)))
+      .concat(cash().map((m) => diaBrasil(m.data_movimento).slice(0, 4)))
+      .filter(Boolean);
     const corpo =
       ui.vista === "receber"
         ? renderReceber()
@@ -930,19 +1280,41 @@
                   ? renderRelatorios()
                   : ui.vista === "config"
                     ? renderConfig()
-                    : renderVisao();
-    el.innerHTML = `<div class="fin-est-head"><div><h2>${esc(titulos[ui.vista] || "Financeiro")}</h2><p>AMPLIGUARD · valores em reais e datas no formato DD/MM/AAAA.</p></div></div>
+                    : renderReceber();
+    const toast = ui.aviso
+      ? `<div class="fin-toast ${ui.aviso.tipo === "err" ? "is-err" : ui.aviso.tipo === "wait" ? "is-wait" : "is-ok"}" role="status">${esc(ui.aviso.texto)}</div>`
+      : "";
+    const carga = ui.carregando ? `<div class="fin-skel" aria-live="polite"><i></i><i></i><i></i></div>` : "";
+    el.innerHTML = `<div class="fin-bank">
+      <header class="fin-bank-head">
+        <div>
+          <p class="fin-bank-kicker">AMPLIPÁTIO</p>
+          <h2>Financeiro</h2>
+          <p>Gestão financeira do Amplipátio</p>
+        </div>
+        <div class="fin-bank-tools">
+          ${navegacaoMes(mesSelecionado(), anos)}
+          <div class="fin-bank-actions">
+            <button type="button" data-est-atualizar="1">Atualizar</button>
+            <button type="button" data-est-filtros="1">${ui.filtrosAbertos ? "Ocultar filtros" : "Filtros"}</button>
+            ${acoesRapidas()}
+          </div>
+        </div>
+      </header>
+      ${toast}
+      ${uid() ? `${carga}${ui.carregando ? "" : `${painelDashboard()}
       <div class="fin-est-tabs">${core.ABAS.map(([id, label]) => `<button type="button" data-est-aba="${id}" class="${ui.vista === id ? "is-active" : ""}">${label}</button>`).join("")}</div>
-      ${uid() ? corpo : `<p class="fin-est-note">Entre no sistema para ver os lançamentos financeiros.</p>`}`;
+      ${corpo}`}` : `<p class="fin-est-note">Entre no sistema para ver os lançamentos financeiros.</p>`}
+    </div>`;
     const todos = el.querySelector("[data-receber-sel-todos]");
     if (todos) {
-      const ids = listaReceber().map((r) => String(r.id));
+      const ids = listaReceber().filter((r) => sit() && sit().saldo(r) > 0.009).map((r) => String(r.id));
       const marcados = ids.filter((id) => ui.loteReceber.has(id)).length;
       todos.indeterminate = marcados > 0 && marcados < ids.length;
     }
     const todosPagar = el.querySelector("[data-pagar-sel-todos]");
     if (todosPagar) {
-      const ids = listaPagarAberta().map((p) => String(p.id));
+      const ids = listaPagar().filter((p) => core.saldoPagar(p) > 0.009).map((p) => String(p.id));
       const marcados = ids.filter((id) => ui.lotePagar.has(id)).length;
       todosPagar.indeterminate = marcados > 0 && marcados < ids.length;
     }
@@ -1485,8 +1857,21 @@
     }
     if (t.dataset.estAba) {
       ui.vista = t.dataset.estAba;
-      ui.busca = "";
-      ui.situacao = "todos";
+      render();
+      return;
+    }
+    if (t.dataset.estAtualizar) {
+      aviso(null);
+      recarregar();
+      return;
+    }
+    if (t.dataset.estFiltros) {
+      ui.filtrosAbertos = !ui.filtrosAbertos;
+      render();
+      return;
+    }
+    if (t.dataset.estLimpar) {
+      limparFiltros();
       render();
       return;
     }
@@ -1501,17 +1886,16 @@
         recebido: ["caixa", "todos"],
         a_receber: ["receber", "todos"],
         atraso: ["receber", "Vencido"],
-        a_vencer: ["receber", "A vencer"],
+        a_vencer: ["receber", "Em aberto"],
         desp_pagas: ["caixa", "todos"],
         desp_pagar: ["pagar", "todos"],
         saldo: ["caixa", "todos"],
-        resultado: ["relatorios", "todos"],
+        resultado: ["caixa", "todos"],
       };
       const dest = mapa[t.dataset.estKpi];
       if (dest) {
         ui.vista = dest[0];
         ui.situacao = dest[1];
-        if (t.dataset.estKpi === "resultado") ui.relatorio = "dre";
         render();
       }
       return;
@@ -1784,6 +2168,34 @@
       ui.situacao = t.value;
       render();
     }
+    if (t.matches("[data-est-cliente-filtro]")) {
+      ui.cliente = t.value;
+      render();
+    }
+    if (t.matches("[data-est-rpp]")) {
+      ui.rpp = t.value;
+      render();
+    }
+    if (t.matches("[data-est-placa]")) {
+      ui.placa = t.value;
+      render();
+    }
+    if (t.matches("[data-est-fornecedor]")) {
+      ui.fornecedor = t.value;
+      render();
+    }
+    if (t.matches("[data-est-categoria]")) {
+      ui.categoria = t.value;
+      render();
+    }
+    if (t.matches("[data-est-tipo-caixa]")) {
+      ui.tipoCaixa = t.value;
+      render();
+    }
+    if (t.matches("[data-est-periodo-caixa]")) {
+      ui.periodo = t.value;
+      render();
+    }
     if (t.matches("[data-est-conta]")) {
       ui.contaId = t.value;
       render();
@@ -1799,7 +2211,7 @@
       render();
     }
     if (t.matches("[data-receber-sel-todos]")) {
-      const ids = listaReceber().map((r) => String(r.id));
+      const ids = listaReceber().filter((r) => sit() && sit().saldo(r) > 0.009).map((r) => String(r.id));
       if (t.checked) ids.forEach((id) => ui.loteReceber.add(id));
       else ids.forEach((id) => ui.loteReceber.delete(id));
       render();
@@ -1811,7 +2223,7 @@
       render();
     }
     if (t.matches("[data-pagar-sel-todos]")) {
-      const ids = listaPagarAberta().map((p) => String(p.id));
+      const ids = listaPagar().filter((p) => core.saldoPagar(p) > 0.009).map((p) => String(p.id));
       if (t.checked) ids.forEach((id) => ui.lotePagar.add(id));
       else ids.forEach((id) => ui.lotePagar.delete(id));
       render();
@@ -1854,6 +2266,9 @@
     });
     document.addEventListener("change", (ev) => {
       if (ev.target.closest("#finEstruturaRoot, #finEstDialog")) onChange(ev);
+    });
+    document.addEventListener("input", (ev) => {
+      if (ev.target.matches("[data-est-busca]") && ev.target.closest("#finEstruturaRoot")) onChange(ev);
     });
     document.addEventListener("submit", (ev) => {
       const form = ev.target.closest("#finEstDialog form[data-est-form]");
