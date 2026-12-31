@@ -180,4 +180,10 @@ const patio = api.diariasAcumuladas(
 );
 assert.ok(patio.total >= 100);
 
+assert.strictEqual(api.normalizarPlaca(" pcd-7225 "), "pcd7225");
+assert.strictEqual(api.placaCombinaBusca("PCD7225", "pcd-72"), true);
+assert.strictEqual(api.placaCombinaBusca("QQJ9G76", "qqj 9g"), true);
+assert.strictEqual(api.placaCombinaBusca("PCD7225", "ZZZ"), false);
+assert.strictEqual(api.placaCombinaBusca("PCD7225", "P"), false);
+
 console.log("finance-estrutura-core.test: ok");

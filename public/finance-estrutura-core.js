@@ -590,6 +590,19 @@
     return { movimento: melhor, nota };
   }
 
+  function normalizarPlaca(valor) {
+    return String(valor || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "");
+  }
+
+  function placaCombinaBusca(placa, consulta) {
+    const q = normalizarPlaca(consulta);
+    const p = normalizarPlaca(placa);
+    if (q.length < 2 || !p) return false;
+    return p.includes(q);
+  }
+
   function mapearAba(view) {
     const v = String(view || "");
     const mapa = {
@@ -661,6 +674,8 @@
     parseOfx,
     parseCsv,
     sugerir,
+    normalizarPlaca,
+    placaCombinaBusca,
     mapearAba,
   };
 });

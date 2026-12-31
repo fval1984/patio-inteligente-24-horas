@@ -31,6 +31,9 @@
     receberMesAtivo: false,
     filtrosAbertos: false,
     gerenciarRecorrencias: false,
+    buscaPlaca: "",
+    placaConsulta: "",
+    placaCicloId: "",
     carregando: false,
     aviso: null,
     extra: { contas: [], centros: [], categorias: [], historico: [], conciliacao: [], recorrencias: [] },
@@ -64,6 +67,16 @@
 
   function veiculos() {
     return state().vehicles || [];
+  }
+
+  function parceiros() {
+    return state().partners || [];
+  }
+
+  function nomeParceiro(id) {
+    if (!id) return "";
+    const parceiro = parceiros().find((p) => String(p.id) === String(id));
+    return (parceiro && (parceiro.nome || parceiro.nome_fantasia)) || "";
   }
 
   let veiculoIndexFonte = null;
@@ -1573,6 +1586,184 @@
     return "";
   }
 
+  function dataVeiculo(value) {
+    const dia = diaBrasil(value);
+    if (!dia) return "—";
+    const data = new Date(value);
+    if (Number.isNaN(data.getTime()) || /^\d{4}-\d{2}-\d{2}$/.test(String(value || ""))) return core.dataBr(dia);
+    const hora = new Intl.DateTimeFormat("pt-BR", {
+      timeZone: "America/Sao_Paulo",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(data);
+    return `${core.dataBr(dia)} ${hora}`;
+  }
+
+  function statusVeiculo(v) {
+    const s = String((v && v.status) || "").toUpperCase();
+    if (s === "NO_PATIO") return "No pátio";
+    if (s === "REMOVIDO") return "Removido";
+    return s || "—";
+  }
+
+  function localizacaoVeiculo(v) {
+    if (!v) return "—";
+    if (v.data_saida || String(v.status || "").toUpperCase() === "REMOVIDO") return "Fora do pátio";
+    return "No pátio";
+  }
+
+  function ciclosDaConsulta() {
+    const consulta = ui.placaConsulta;
+    if (core.normalizarPlaca(consulta).length < 2) return [];
+    return veiculos()
+      .filter((v) => v && core.placaCombinaBusca(v.placa, consulta))
+      .slice()
+      .sort((a, b) => String(b.data_entrada || "").localeCompare(String(a.data_entrada || "")));
+  }
+
+  function cobrancasDoCiclo(vehicleId) {
+    return receivables().filter((r) => r && String(r.vehicle_id) === String(vehicleId));
+  }
+
+  function pagamentosDoCiclo(cobrancas) {
+    const ids = new Set((cobrancas || []).map((r) => String(r.id)));
+    return cash()
+      .filter((m) => m && ids.has(String(m.conta_id)) && core.ehEntrada(m) && !m.estorno_de)
+      .slice()
+      .sort((a, b) => String(a.data_movimento || "").localeCompare(String(b.data_movimento || "")));
+  }
+
+  function resumoFinanceiroCiclo(cobrancas) {
+    const api = sit();
+    let cobrado = 0;
+    let recebido = 0;
+    let saldo = 0;
+    let abertas = 0;
+    (cobrancas || []).forEach((r) => {
+      if (!r || r.cancelado) return;
+      const faturado = api ? api.valorFaturado(r) : Number(r.valor || 0);
+      const pago = api ? api.valorRecebido(r) : Number(r.valor_recebido || 0);
+      const resto = api ? api.saldo(r) : Math.max(0, faturado - pago);
+      cobrado = core.round(cobrado + faturado);
+      recebido = core.round(recebido + pago);
+      saldo = core.round(saldo + resto);
+      if (resto > 0.009) abertas += 1;
+    });
+    let quitacao = "Sem cobrança";
+    if ((cobrancas || []).some((r) => r && !r.cancelado)) quitacao = saldo <= 0.009 ? "Quitado" : "Em aberto";
+    return { cobrado, recebido, saldo, abertas, quitacao };
+  }
+
+  function renderBuscaPlaca() {
+    const ciclos = ui.placaConsulta ? ciclosDaConsulta() : [];
+    const selecionado = ciclos.find((v) => String(v.id) === String(ui.placaCicloId)) || (ciclos.length === 1 ? ciclos[0] : null);
+    let resultado = "";
+    if (ui.placaConsulta) {
+      if (core.normalizarPlaca(ui.placaConsulta).length < 2) {
+        resultado = `<p class="fin-est-note">Digite ao menos 2 caracteres da placa.</p>`;
+      } else if (!ciclos.length) {
+        resultado = `<p class="fin-empty">Nenhum veículo encontrado para ${esc(ui.placaConsulta)}.</p>`;
+      } else {
+        const lista =
+          ciclos.length > 1
+            ? `<div class="fin-placa-ciclos">${ciclos
+                .map((v) => {
+                  const ativo = selecionado && String(selecionado.id) === String(v.id);
+                  return `<button type="button" class="fin-placa-ciclo ${ativo ? "is-active" : ""}" data-fin-placa-ciclo="${esc(v.id)}">
+                    <strong>${esc(v.placa || "—")}</strong>
+                    <span>${esc(dataVeiculo(v.data_entrada))} → ${esc(v.data_saida ? dataVeiculo(v.data_saida) : "em aberto")}</span>
+                    <span>${esc(statusVeiculo(v))} · ${esc([v.marca, v.modelo].filter(Boolean).join(" ") || "Veículo")}</span>
+                  </button>`;
+                })
+                .join("")}</div>`
+            : "";
+        resultado = `${ciclos.length > 1 ? `<p class="fin-est-note">${ciclos.length} passagens encontradas. Selecione o período.</p>` : ""}${lista}${
+          selecionado ? renderDetalhePlaca(selecionado) : `<p class="fin-est-note">Selecione uma passagem para ver os detalhes daquele período.</p>`
+        }`;
+      }
+    }
+    return `<section class="fin-placa-busca" aria-label="Buscar veículo por placa">
+      <form data-fin-placa-form="1">
+        <label for="finLocalizarVeiculo">Localizar veículo</label>
+        <div class="fin-placa-campo">
+          <input id="finLocalizarVeiculo" data-fin-placa-input="1" type="search" value="${esc(ui.buscaPlaca)}" placeholder="Placa completa ou parcial" autocomplete="off" spellcheck="false" />
+          <button type="submit" aria-label="Buscar veículo por placa" title="Buscar">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          </button>
+        </div>
+      </form>
+      <div class="fin-placa-resultado">${resultado}</div>
+    </section>`;
+  }
+
+  function renderDetalhePlaca(v) {
+    const cobrancas = cobrancasDoCiclo(v.id);
+    const resumo = resumoFinanceiroCiclo(cobrancas);
+    const pagamentos = pagamentosDoCiclo(cobrancas);
+    const api = sit();
+    const proprietario = v.restituicao_responsavel_nome || v.responsavel_financeiro_nome || v.quem_trouxe || "—";
+    const rpp = v.responsavel_financeiro_nome || nomeParceiro(v.patio_parceiro_id) || nomeParceiro(v.localizador_id) || "—";
+    const financeira = nomeParceiro(v.financeira_id) || "—";
+    const linhasCobranca = cobrancas.length
+      ? cobrancas
+          .map((r) => {
+            const situacao = r.cancelado ? "Cancelada" : api ? api.situacao(r) : r.status || "—";
+            const faturado = api ? api.valorFaturado(r) : Number(r.valor || 0);
+            const pago = api ? api.valorRecebido(r) : Number(r.valor_recebido || 0);
+            const resto = r.cancelado ? 0 : api ? api.saldo(r) : Math.max(0, faturado - pago);
+            return `<tr>
+              <td>${esc(dataVeiculo(r.data_lancamento || r.period_start || r.created_at))}</td>
+              <td>${esc(core.textoLimpo(r.descricao_servico) || r.receivable_category || "Cobrança")}</td>
+              <td class="fin-num">${esc(core.money(faturado))}</td>
+              <td class="fin-num">${esc(core.money(pago))}</td>
+              <td class="fin-num">${esc(core.money(resto))}</td>
+              <td>${esc(situacao)}</td>
+            </tr>`;
+          })
+          .join("")
+      : `<tr><td colspan="6">Nenhuma cobrança neste período.</td></tr>`;
+    const linhasPagamento = pagamentos.length
+      ? pagamentos
+          .map(
+            (m) => `<tr>
+              <td>${esc(dataVeiculo(m.data_movimento))}</td>
+              <td>${esc(core.textoLimpo(m.descricao) || "Recebimento")}</td>
+              <td class="fin-num">${esc(core.money(m.valor))}</td>
+              <td>${m.estornado ? "Estornado" : "Registrado"}</td>
+            </tr>`
+          )
+          .join("")
+      : `<tr><td colspan="4">Nenhum pagamento registrado neste período.</td></tr>`;
+    return `<article class="fin-placa-detalhe">
+      <h3>${esc(v.placa || "Veículo")}</h3>
+      <dl class="fin-placa-dados">
+        <div><dt>Placa</dt><dd>${esc(v.placa || "—")}</dd></div>
+        <div><dt>Marca e modelo</dt><dd>${esc([v.marca, v.modelo].filter(Boolean).join(" ") || "—")}</dd></div>
+        <div><dt>Cor</dt><dd>${esc(v.cor || "—")}</dd></div>
+        <div><dt>Entrada</dt><dd>${esc(dataVeiculo(v.data_entrada))}</dd></div>
+        <div><dt>Saída</dt><dd>${esc(v.data_saida ? dataVeiculo(v.data_saida) : "Ainda no pátio")}</dd></div>
+        <div><dt>Localização</dt><dd>${esc(localizacaoVeiculo(v))}</dd></div>
+        <div><dt>Status</dt><dd>${esc(statusVeiculo(v))}</dd></div>
+        <div><dt>Proprietário ou responsável</dt><dd>${esc(proprietario)}</dd></div>
+        <div><dt>RPP ou parceiro</dt><dd>${esc(rpp)}</dd></div>
+        <div><dt>Instituição financeira</dt><dd>${esc(financeira)}</dd></div>
+      </dl>
+      <div class="fin-mini-kpis">
+        <div class="fin-mini-kpi"><span>Cobrado</span><strong>${esc(core.money(resumo.cobrado))}</strong></div>
+        <div class="fin-mini-kpi is-ok"><span>Recebido</span><strong>${esc(core.money(resumo.recebido))}</strong></div>
+        <div class="fin-mini-kpi is-wait"><span>Saldo</span><strong>${esc(core.money(resumo.saldo))}</strong></div>
+        <div class="fin-mini-kpi"><span>Contas em aberto</span><strong>${esc(String(resumo.abertas))}</strong></div>
+        <div class="fin-mini-kpi ${resumo.quitacao === "Quitado" ? "is-ok" : "is-wait"}"><span>Quitação</span><strong>${esc(resumo.quitacao)}</strong></div>
+      </div>
+      <h4>Cobranças</h4>
+      <div class="fin-est-table-wrap"><table class="fin-est-table"><thead><tr><th>Data</th><th>Descrição</th><th class="fin-num">Cobrado</th><th class="fin-num">Recebido</th><th class="fin-num">Saldo</th><th>Situação</th></tr></thead><tbody>${linhasCobranca}</tbody></table></div>
+      <h4>Histórico de pagamentos</h4>
+      <div class="fin-est-table-wrap"><table class="fin-est-table"><thead><tr><th>Data</th><th>Descrição</th><th class="fin-num">Valor</th><th>Situação</th></tr></thead><tbody>${linhasPagamento}</tbody></table></div>
+      <p class="fin-est-note">Consulta somente. Esta busca não altera cobrança, pagamento nem status.</p>
+    </article>`;
+  }
+
   function render() {
     const el = ensureRoot();
     if (!el) return;
@@ -1617,7 +1808,7 @@
         </div>
       </header>
       ${toast}
-      ${uid() ? `${carga}${ui.carregando ? "" : `${painelDashboard()}
+      ${uid() ? `${renderBuscaPlaca()}${carga}${ui.carregando ? "" : `${painelDashboard()}
       <div class="fin-est-tabs">${core.ABAS.map(([id, label]) => `<button type="button" data-est-aba="${id}" class="${ui.vista === id ? "is-active" : ""}">${label}</button>`).join("")}</div>
       ${corpo}`}` : `<p class="fin-est-note">Entre no sistema para ver os lançamentos financeiros.</p>`}
     </div>`;
@@ -2381,6 +2572,11 @@
       }
       return;
     }
+    if (t.dataset.finPlacaCiclo) {
+      ui.placaCicloId = t.dataset.finPlacaCiclo;
+      render();
+      return;
+    }
     if (t.dataset.estAba) {
       ui.vista = t.dataset.estAba;
       ui.gerenciarRecorrencias = false;
@@ -2911,9 +3107,23 @@
       if (ev.target.closest("#finEstruturaRoot, #finEstDialog")) onChange(ev);
     });
     document.addEventListener("input", (ev) => {
+      if (ev.target.matches("[data-fin-placa-input]") && ev.target.closest("#finEstruturaRoot")) {
+        ui.buscaPlaca = ev.target.value;
+        return;
+      }
       if (ev.target.matches("[data-est-busca]") && ev.target.closest("#finEstruturaRoot")) onChange(ev);
     });
     document.addEventListener("submit", (ev) => {
+      const buscaPlaca = ev.target.closest("#finEstruturaRoot form[data-fin-placa-form]");
+      if (buscaPlaca) {
+        ev.preventDefault();
+        const campo = buscaPlaca.querySelector("[data-fin-placa-input]");
+        ui.buscaPlaca = campo ? campo.value : "";
+        ui.placaConsulta = ui.buscaPlaca;
+        ui.placaCicloId = "";
+        render();
+        return;
+      }
       const form = ev.target.closest("#finEstDialog form[data-est-form]");
       if (!form) return;
       ev.preventDefault();
