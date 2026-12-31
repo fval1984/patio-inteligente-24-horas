@@ -70,20 +70,48 @@ assert.strictEqual(indPagar.atraso, 150);
 assert.strictEqual(indPagar.geral, 150);
 assert.strictEqual(api.despesaVisivelContasPagar(pagarAberto[2], "2026-12"), false);
 const plano = api.planoGeracaoDespesasFixas(
-  [{ tipo: "RECORRENTE", valor: 50, data_vencimento: "2026-11-20", descricao: "Internet", cancelado: false }],
+  [{ tipo: "RECORRENTE", valor: 50, data_vencimento: "2026-11-20", descricao: "Internet", cancelado: false, recorrencia: "mensal" }],
   "2026-12"
 );
-assert.deepStrictEqual(plano.map((item) => item.ym), ["2026-12"]);
+assert.deepStrictEqual(plano.map((item) => item.vencimento), ["2026-12-20"]);
 const planoParado = api.planoGeracaoDespesasFixas(
-  [{ tipo: "RECORRENTE", valor: 50, data_vencimento: "2026-06-20", descricao: "Internet", cancelado: false }],
+  [{ tipo: "RECORRENTE", valor: 50, data_vencimento: "2026-06-20", descricao: "Internet", cancelado: false, recorrencia: "mensal" }],
   "2026-12"
 );
 assert.strictEqual(planoParado.length, 0);
+const planoSemIntervalo = api.planoGeracaoDespesasFixas(
+  [{ tipo: "RECORRENTE", valor: 50, data_vencimento: "2026-11-20", descricao: "Internet", cancelado: false }],
+  "2026-12"
+);
+assert.strictEqual(planoSemIntervalo.length, 0);
+const planoSemanal = api.planoGeracaoDespesasFixas(
+  [{ tipo: "RECORRENTE", valor: 50, data_vencimento: "2026-12-03", descricao: "Semanal", cancelado: false, recorrencia: "semanal", serie_recorrencia_id: "s1" }],
+  "2026-12"
+);
+assert.deepStrictEqual(planoSemanal.map((item) => item.vencimento), ["2026-12-10", "2026-12-17", "2026-12-24", "2026-12-31"]);
+const planoSemanalExistente = api.planoGeracaoDespesasFixas(
+  [
+    { tipo: "RECORRENTE", valor: 50, data_vencimento: "2026-12-03", descricao: "Semanal", cancelado: false, recorrencia: "semanal", serie_recorrencia_id: "s1" },
+    { tipo: "RECORRENTE", valor: 50, data_vencimento: "2026-12-10", descricao: "Semanal", cancelado: true, recorrencia: "semanal", serie_recorrencia_id: "s1" },
+  ],
+  "2026-12"
+);
+assert.deepStrictEqual(planoSemanalExistente.map((item) => item.vencimento), ["2026-12-17", "2026-12-24", "2026-12-31"]);
+assert.strictEqual(api.proximoVencimentoRecorrente("2026-01-31", "mensal"), "2026-02-28");
+assert.strictEqual(api.proximoVencimentoRecorrente("2026-01-15", "bimestral"), "2026-03-15");
+assert.strictEqual(api.proximoVencimentoRecorrente("2026-01-15", "trimestral"), "2026-04-15");
+assert.strictEqual(api.proximoVencimentoRecorrente("2026-01-15", "semestral"), "2026-07-15");
+assert.strictEqual(api.proximoVencimentoRecorrente("2026-01-15", "anual"), "2027-01-15");
+assert.strictEqual(api.proximoVencimentoRecorrente("2026-12-20", "quinzenal"), "2027-01-03");
+assert.strictEqual(api.proximaDoVencimentoPagar({ valor: 10, valor_pago: 0, data_vencimento: "2027-01-20" }, "2026-12-31"), true);
+assert.strictEqual(api.proximaDoVencimentoPagar({ valor: 10, valor_pago: 0, data_vencimento: "2027-02-01" }, "2026-12-31"), false);
+assert.strictEqual(api.textoDataPagamento({}), "Data não registrada");
+assert.strictEqual(api.textoDataPagamento({ data_pagamento: "2026-12-10" }), "10/12/2026");
 const serieCompleta = [
-  { tipo: "RECORRENTE", status: "PAGO", valor: 100, valor_pago: 100, data_vencimento: "2026-10-10", descricao: "Aluguel 106" },
-  { tipo: "RECORRENTE", status: "EM_ABERTO", valor: 100, valor_pago: 0, data_vencimento: "2026-11-10", descricao: "Aluguel 106" },
-  { tipo: "RECORRENTE", status: "EM_ABERTO", valor: 100, valor_pago: 0, data_vencimento: "2026-12-10", descricao: "Aluguel 106" },
-  { tipo: "RECORRENTE", status: "EM_ABERTO", valor: 100, valor_pago: 0, data_vencimento: "2027-01-10", descricao: "Aluguel 106" },
+  { tipo: "RECORRENTE", status: "PAGO", valor: 100, valor_pago: 100, data_vencimento: "2026-10-10", descricao: "Aluguel 106", recorrencia: "mensal" },
+  { tipo: "RECORRENTE", status: "EM_ABERTO", valor: 100, valor_pago: 0, data_vencimento: "2026-11-10", descricao: "Aluguel 106", recorrencia: "mensal" },
+  { tipo: "RECORRENTE", status: "EM_ABERTO", valor: 100, valor_pago: 0, data_vencimento: "2026-12-10", descricao: "Aluguel 106", recorrencia: "mensal" },
+  { tipo: "RECORRENTE", status: "EM_ABERTO", valor: 100, valor_pago: 0, data_vencimento: "2027-01-10", descricao: "Aluguel 106", recorrencia: "mensal" },
 ];
 assert.strictEqual(api.planoGeracaoDespesasFixas(serieCompleta, "2026-12").length, 0);
 

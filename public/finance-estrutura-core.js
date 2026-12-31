@@ -159,7 +159,53 @@
     return `${ym}-${String(d).padStart(2, "0")}`;
   }
 
+  const RECORRENCIAS = ["semanal", "quinzenal", "mensal", "bimestral", "trimestral", "semestral", "anual"];
+
+  function recorrenciaDespesa(p) {
+    const coluna = String((p && p.recorrencia) || "")
+      .trim()
+      .toLowerCase();
+    if (RECORRENCIAS.indexOf(coluna) >= 0) return coluna;
+    const meta = String((p && p.descricao) || "").match(/"recorrencia"\s*:\s*"([^"]+)"/i);
+    const intervalo = meta ? String(meta[1] || "").trim().toLowerCase() : "";
+    return RECORRENCIAS.indexOf(intervalo) >= 0 ? intervalo : "";
+  }
+
+  function somarMesesYmd(valor, meses) {
+    const dia = ymd(valor);
+    if (!dia) return "";
+    const [y, m, d] = dia.split("-").map(Number);
+    const base = new Date(y, m - 1 + meses, 1);
+    const ultimo = new Date(base.getFullYear(), base.getMonth() + 1, 0).getDate();
+    const escolhido = Math.min(d, ultimo);
+    return `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, "0")}-${String(escolhido).padStart(2, "0")}`;
+  }
+
+  function proximoVencimentoRecorrente(valor, recorrencia) {
+    const dia = ymd(valor);
+    const intervalo = String(recorrencia || "").toLowerCase();
+    if (!dia) return "";
+    if (intervalo === "semanal") return addDays(dia, 7);
+    if (intervalo === "quinzenal") return addDays(dia, 14);
+    const meses = { mensal: 1, bimestral: 2, trimestral: 3, semestral: 6, anual: 12 }[intervalo];
+    return meses ? somarMesesYmd(dia, meses) : "";
+  }
+
+  function proximaDoVencimentoPagar(p, hoje) {
+    if (!p || p.cancelado || saldoPagar(p) <= 0.009) return false;
+    const due = ymd(p.data_vencimento);
+    const dia = hoje || hojeLocal();
+    if (!due || due < dia) return false;
+    return due <= addDays(dia, 30);
+  }
+
+  function textoDataPagamento(p) {
+    const dia = ymd(p && p.data_pagamento);
+    return dia ? dataBr(dia) : "Data não registrada";
+  }
+
   function chaveSerieDespesaFixa(p) {
+    if (p && p.serie_recorrencia_id) return "serie|" + String(p.serie_recorrencia_id);
     const desc = textoLimpo(p && p.descricao)
       .trim()
       .toLowerCase();
@@ -205,29 +251,50 @@
   function planoGeracaoDespesasFixas(payables, ymAtual) {
     const atual = ymAtual || mesAtualLocal();
     const series = new Map();
+    const vencimentosExistentes = new Map();
     (payables || []).forEach((p) => {
-      if (!p || p.cancelado || !ehDespesaFixa(p)) return;
+      if (!p || !ehDespesaFixa(p)) return;
       const key = chaveSerieDespesaFixa(p);
+      if (!vencimentosExistentes.has(key)) vencimentosExistentes.set(key, new Set());
+      const due = ymd(p.data_vencimento);
+      if (due) vencimentosExistentes.get(key).add(due);
+      if (p.cancelado) return;
       if (!series.has(key)) series.set(key, []);
       series.get(key).push(p);
     });
     const plano = [];
-    series.forEach((records) => {
+    series.forEach((records, key) => {
+      const recorrencia = records.map(recorrenciaDespesa).find(Boolean) || "";
+      if (!recorrencia) return;
       const comVenc = records
         .filter((p) => competenciaDespesa(p))
         .sort((a, b) => String(a.data_vencimento || "").localeCompare(String(b.data_vencimento || "")));
       if (!comVenc.length) return;
-      const existentes = new Set(comVenc.map(competenciaDespesa));
+      const meses = new Set(comVenc.map(competenciaDespesa));
       const anterior = (() => {
         const [y, m] = atual.split("-").map(Number);
         const d = new Date(y, m - 2, 1);
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
       })();
-      const ativa = [...existentes].some((mes) => mes === atual || mes === anterior || mes > atual);
-      if (!ativa || existentes.has(atual)) return;
+      const ativa = [...meses].some((mes) => mes === atual || mes === anterior || mes > atual);
+      if (!ativa) return;
+      const variosNoMes = recorrencia === "semanal" || recorrencia === "quinzenal";
+      if (!variosNoMes && meses.has(atual)) return;
+      const existentes = vencimentosExistentes.get(key) || new Set();
       const modelo =
         [...comVenc].reverse().find((p) => competenciaDespesa(p) <= atual) || comVenc[comVenc.length - 1];
-      plano.push({ modelo, ym: atual, vencimento: vencimentoNoMes(modelo, atual) });
+      let cursor = ymd(comVenc[0].data_vencimento);
+      let passos = 0;
+      while (cursor && cursor.slice(0, 7) <= atual && passos < 240) {
+        passos += 1;
+        if (cursor.slice(0, 7) === atual && !existentes.has(cursor)) {
+          plano.push({ modelo, ym: atual, vencimento: cursor, recorrencia });
+          existentes.add(cursor);
+        }
+        const seguinte = proximoVencimentoRecorrente(cursor, recorrencia);
+        if (!seguinte || seguinte <= cursor) break;
+        cursor = seguinte;
+      }
     });
     return plano;
   }
@@ -434,6 +501,11 @@
     ehDespesaFixa,
     competenciaDespesa,
     mesAtualLocal,
+    RECORRENCIAS,
+    recorrenciaDespesa,
+    proximoVencimentoRecorrente,
+    proximaDoVencimentoPagar,
+    textoDataPagamento,
     chaveSerieDespesaFixa,
     despesaFixaFutura,
     despesaVisivelContasPagar,

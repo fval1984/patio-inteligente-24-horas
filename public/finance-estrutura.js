@@ -234,7 +234,16 @@
     const sitP = core.situacaoPagar(p);
     if (sitP === "Pago") return "Pago";
     if (sitP === "Vencido") return "Vencido";
-    return "Em aberto";
+    if (core.proximaDoVencimentoPagar(p)) return "Próxima do vencimento";
+    return "Pendente";
+  }
+
+  function classePagar(situacao) {
+    if (situacao === "Vencido") return "is-late";
+    if (situacao === "Próxima do vencimento") return "is-soon";
+    if (situacao === "Pago") return "is-paid";
+    if (situacao === "Pendente") return "is-pending";
+    return "";
   }
 
   function limparFiltros() {
@@ -388,7 +397,7 @@
 
   function pill(texto) {
     const t = String(texto || "");
-    const cls = /Recebido|Pago|Entrada/.test(t) ? "is-ok" : /Vencido|Cancelado|Atrasado|Saída/.test(t) ? "is-bad" : "is-wait";
+    const cls = /Recebido|Pago|PAGO|Entrada/.test(t) ? "is-ok" : /Vencido|Cancelado|Atrasado|Saída/.test(t) ? "is-bad" : /Próxima/.test(t) ? "is-soon" : "is-wait";
     return `<span class="fin-est-pill ${cls}">${esc(t)}</span>`;
   }
 
@@ -807,18 +816,34 @@
       .sort((a, b) => String(a.data_vencimento || "").localeCompare(String(b.data_vencimento || "")));
   }
 
+  function listaPagarHistorico() {
+    const q = ui.busca.trim().toLowerCase();
+    return payables()
+      .filter((p) => p && !p.cancelado && core.saldoPagar(p) <= 0.009)
+      .filter((p) => {
+        if (ui.fornecedor && String(p.fornecedor || "") !== ui.fornecedor) return false;
+        if (ui.categoria && String(p.payable_category || "") !== ui.categoria) return false;
+        if (!q) return true;
+        return `${p.fornecedor || ""} ${core.textoLimpo(p.descricao)} ${p.payable_category || ""}`.toLowerCase().includes(q);
+      })
+      .sort((a, b) => String(a.data_vencimento || "").localeCompare(String(b.data_vencimento || "")));
+  }
+
   function listaPagar() {
     const q = ui.busca.trim().toLowerCase();
     const status = ui.situacao;
-    const mes = mesSelecionado();
     const base =
       status === "Pago"
-        ? payables().filter((p) => p && !p.cancelado && core.saldoPagar(p) <= 0.009 && core.competenciaDespesa(p) === mes && !core.despesaFixaFutura(p, core.mesAtualLocal()))
+        ? payables()
+            .filter((p) => p && !p.cancelado && core.saldoPagar(p) <= 0.009)
+            .sort((a, b) => String(a.data_vencimento || "").localeCompare(String(b.data_vencimento || "")))
         : listaPagarAberta();
     return base.filter((p) => {
       const rotulo = rotuloPagarTela(p);
-      if (status === "Em aberto" && rotulo !== "Em aberto") return false;
+      if (status === "Pendente" && rotulo !== "Pendente") return false;
+      if (status === "Em aberto" && rotulo !== "Pendente" && rotulo !== "Próxima do vencimento") return false;
       if (status === "Vencido" && rotulo !== "Vencido") return false;
+      if (status === "Próxima" && rotulo !== "Próxima do vencimento") return false;
       if (ui.fornecedor && String(p.fornecedor || "") !== ui.fornecedor) return false;
       if (ui.categoria && String(p.payable_category || "") !== ui.categoria) return false;
       if (!q) return true;
@@ -855,60 +880,35 @@
       <button type="button" data-est-hist="payable" data-est-id="${esc(p.id)}">Histórico</button>`;
   }
 
-  function renderPagar() {
-    const rows = listaPagar();
-    const abertas = listaPagarAberta();
-    const ind = core.indicadoresContasPagar(payables());
+  function tabelaPagar(rows, historico) {
     const idsExibidos = rows.filter((p) => core.saldoPagar(p) > 0.009).map((p) => String(p.id));
     const todosMarcados = idsExibidos.length > 0 && idsExibidos.every((id) => ui.lotePagar.has(id));
-    const fornecedores = payables().map((p) => p.fornecedor || "");
-    const categorias = payables().map((p) => p.payable_category || "");
-    return `<div class="fin-mini-kpis">
-        <div class="fin-mini-kpi is-wait"><span>Em aberto</span><strong>${esc(core.money(ind.geral))}</strong></div>
-        <div class="fin-mini-kpi is-late"><span>Vencido</span><strong>${esc(core.money(ind.atraso))}</strong></div>
-        <div class="fin-mini-kpi is-out"><span>Pago no mês</span><strong>${esc(core.money(pagoNoMes(mesSelecionado())))}</strong></div>
-        <div class="fin-mini-kpi is-wait"><span>Pendentes</span><strong>${esc(String(abertas.length))}</strong></div>
-      </div>
-      <div class="fin-est-note">Despesas fixas do mês atual e despesas não pagas dos meses anteriores. Meses futuros ficam fora desta lista e destes totais.</div>
-      <div class="fin-filter-panel" ${ui.filtrosAbertos ? "" : "hidden"}>
-        <div class="fin-est-toolbar">
-          <input type="search" data-est-busca placeholder="Fornecedor, descrição ou categoria" value="${esc(ui.busca)}">
-          <select data-est-fornecedor>${opcoesUnicas(fornecedores, ui.fornecedor, "Fornecedor")}</select>
-          <select data-est-categoria>${opcoesUnicas(categorias, ui.categoria, "Categoria")}</select>
-          <select data-est-situacao>
-            <option value="todos" ${ui.situacao === "todos" ? "selected" : ""}>Pendentes</option>
-            <option value="Em aberto" ${ui.situacao === "Em aberto" ? "selected" : ""}>Em aberto</option>
-            <option value="Vencido" ${ui.situacao === "Vencido" ? "selected" : ""}>Vencido</option>
-            <option value="Pago" ${ui.situacao === "Pago" ? "selected" : ""}>Pago</option>
-          </select>
-          <button type="button" data-est-limpar="1">Limpar filtros</button>
-        </div>
-      </div>
-      ${resumoLotePagar()}
-      <div class="fin-est-table-wrap fin-table-desktop"><table class="fin-est-table"><thead><tr>
-        <th><input type="checkbox" data-pagar-sel-todos ${todosMarcados ? "checked" : ""} aria-label="Marcar ou desmarcar as contas a pagar"></th>
-        <th>Descrição</th><th>Fornecedor</th><th>Categoria</th><th>Vencimento</th><th class="fin-num">Valor</th><th>Status</th><th>Ações</th>
+    const colunas = historico ? 8 : 8;
+    return `<div class="fin-est-table-wrap fin-table-desktop"><table class="fin-est-table"><thead><tr>
+        ${historico ? "" : `<th><input type="checkbox" data-pagar-sel-todos ${todosMarcados ? "checked" : ""} aria-label="Marcar ou desmarcar as contas a pagar"></th>`}
+        <th>Descrição</th><th>Fornecedor</th><th>Categoria</th><th>Vencimento</th>${historico ? "<th>Pagamento</th>" : ""}<th class="fin-num">Valor</th><th>Status</th><th>Ações</th>
       </tr></thead>
       ${htmlTabelaPorMes(
         rows,
-        8,
+        historico ? 8 : 8,
         (p) => p.data_vencimento,
         (p) => {
           const saldo = core.saldoPagar(p);
           const aberto = saldo > 0.009;
           const situacao = rotuloPagarTela(p);
-          return `<tr class="${situacao === "Vencido" ? "is-late" : ""} ${situacao === "Pago" ? "is-paid" : ""}">
-              <td>${aberto ? `<input type="checkbox" data-pagar-sel="${esc(p.id)}" ${ui.lotePagar.has(String(p.id)) ? "checked" : ""} aria-label="Selecionar conta a pagar">` : ""}</td>
+          return `<tr class="${classePagar(situacao)}">
+              ${historico ? "" : `<td>${aberto ? `<input type="checkbox" data-pagar-sel="${esc(p.id)}" ${ui.lotePagar.has(String(p.id)) ? "checked" : ""} aria-label="Selecionar conta a pagar">` : ""}</td>`}
               <td>${esc(core.textoLimpo(p.descricao) || "—")}</td>
               <td>${esc(p.fornecedor || "—")}</td>
               <td>${esc(p.payable_category || "—")}</td>
               <td>${esc(core.dataBr(p.data_vencimento))}</td>
+              ${historico ? `<td>${esc(core.textoDataPagamento(p))}</td>` : ""}
               <td class="fin-num">${esc(core.money(aberto ? saldo : p.valor))}</td>
-              <td>${pill(situacao)}</td>
+              <td>${pill(situacao === "Pago" ? "PAGO" : situacao)}</td>
               <td class="fin-est-actions">${acoesPagar(p, aberto)}</td>
             </tr>`;
         },
-        `<tr><td colspan="8"><div class="fin-empty">Nenhuma obrigação neste filtro.</div></td></tr>`
+        `<tr><td colspan="${colunas}"><div class="fin-empty">${historico ? "Nenhuma conta paga neste filtro." : "Nenhuma obrigação neste filtro."}</div></td></tr>`
       )}
       </table></div>
       <div class="fin-cards-mobile">
@@ -919,20 +919,59 @@
             const saldo = core.saldoPagar(p);
             const aberto = saldo > 0.009;
             const situacao = rotuloPagarTela(p);
-            return `<article class="fin-row-card ${situacao === "Vencido" ? "is-late" : ""}">
+            return `<article class="fin-row-card ${classePagar(situacao)}">
                 <header>
-                  <label>${aberto ? `<input type="checkbox" data-pagar-sel="${esc(p.id)}" ${ui.lotePagar.has(String(p.id)) ? "checked" : ""}>` : ""} ${esc(core.textoLimpo(p.descricao) || "Despesa")}</label>
-                  ${pill(situacao)}
+                  <label>${!historico && aberto ? `<input type="checkbox" data-pagar-sel="${esc(p.id)}" ${ui.lotePagar.has(String(p.id)) ? "checked" : ""}>` : ""} ${esc(core.textoLimpo(p.descricao) || "Despesa")}</label>
+                  ${pill(situacao === "Pago" ? "PAGO" : situacao)}
                 </header>
                 <div class="fin-card-meta">${esc(p.fornecedor || "Sem fornecedor")} · ${esc(p.payable_category || "Sem categoria")}</div>
-                <div class="fin-card-meta">Vence ${esc(core.dataBr(p.data_vencimento))}</div>
+                <div class="fin-card-meta">Vencimento ${esc(core.dataBr(p.data_vencimento))}</div>
+                ${historico ? `<div class="fin-card-meta">Pagamento ${esc(core.textoDataPagamento(p))}</div>` : ""}
                 <div class="fin-card-value">${esc(core.money(aberto ? saldo : p.valor))}</div>
                 <div class="fin-est-actions">${acoesPagar(p, aberto)}</div>
               </article>`;
           },
-          `<div class="fin-empty">Nenhuma obrigação neste filtro.</div>`
+          `<div class="fin-empty">${historico ? "Nenhuma conta paga neste filtro." : "Nenhuma obrigação neste filtro."}</div>`
         )}
       </div>`;
+  }
+
+  function renderPagar() {
+    const rows = listaPagar();
+    const historico = listaPagarHistorico();
+    const abertas = listaPagarAberta();
+    const proximas = abertas.filter((p) => core.proximaDoVencimentoPagar(p));
+    const ind = core.indicadoresContasPagar(payables());
+    const fornecedores = payables().map((p) => p.fornecedor || "");
+    const categorias = payables().map((p) => p.payable_category || "");
+    const filtroPago = ui.situacao === "Pago";
+    return `<div class="fin-mini-kpis">
+        <div class="fin-mini-kpi is-wait"><span>Em aberto</span><strong>${esc(core.money(ind.geral))}</strong></div>
+        <div class="fin-mini-kpi is-late"><span>Vencido</span><strong>${esc(core.money(ind.atraso))}</strong></div>
+        <div class="fin-mini-kpi is-soon"><span>Próximas em 30 dias</span><strong>${esc(String(proximas.length))}</strong></div>
+        <div class="fin-mini-kpi is-out"><span>Pago no mês</span><strong>${esc(core.money(pagoNoMes(mesSelecionado())))}</strong></div>
+        <div class="fin-mini-kpi is-wait"><span>Pendentes</span><strong>${esc(String(abertas.length))}</strong></div>
+      </div>
+      <div class="fin-est-note">Pendentes do mês atual e dos meses anteriores. Meses futuros ficam fora desta lista e destes totais. O histórico das pagas permanece abaixo.</div>
+      <div class="fin-filter-panel" ${ui.filtrosAbertos ? "" : "hidden"}>
+        <div class="fin-est-toolbar">
+          <input type="search" data-est-busca placeholder="Fornecedor, descrição ou categoria" value="${esc(ui.busca)}">
+          <select data-est-fornecedor>${opcoesUnicas(fornecedores, ui.fornecedor, "Fornecedor")}</select>
+          <select data-est-categoria>${opcoesUnicas(categorias, ui.categoria, "Categoria")}</select>
+          <select data-est-situacao>
+            <option value="todos" ${ui.situacao === "todos" ? "selected" : ""}>Pendentes</option>
+            <option value="Pendente" ${ui.situacao === "Pendente" ? "selected" : ""}>Pendente</option>
+            <option value="Vencido" ${ui.situacao === "Vencido" ? "selected" : ""}>Vencido</option>
+            <option value="Próxima" ${ui.situacao === "Próxima" ? "selected" : ""}>Próxima do vencimento</option>
+            <option value="Pago" ${ui.situacao === "Pago" ? "selected" : ""}>Pago</option>
+          </select>
+          <button type="button" data-est-limpar="1">Limpar filtros</button>
+        </div>
+      </div>
+      ${filtroPago ? "" : resumoLotePagar()}
+      ${filtroPago ? "" : tabelaPagar(rows, false)}
+      <h3 class="fin-est-subtitle">Histórico das pagas</h3>
+      ${tabelaPagar(filtroPago ? rows : historico, true)}`;
   }
 
   function faixaCaixa() {
@@ -1548,6 +1587,10 @@
         const tipo = form.tipo.value;
         const parcelas = tipo === "PARCELADA" ? Math.max(1, Number(form.parcelas.value || 1)) : 1;
         const grupo = tipo === "PARCELADA" ? crypto.randomUUID() : null;
+        const serieRecorrente = tipo === "RECORRENTE" ? crypto.randomUUID() : null;
+        if (tipo === "RECORRENTE" && core.RECORRENCIAS.indexOf(String(form.recorrencia.value || "")) < 0) {
+          throw new Error("Escolha a periodicidade da despesa recorrente.");
+        }
         const total = Number(form.valor.value);
         const base = Math.floor((total / parcelas) * 100) / 100;
         for (let i = 0; i < parcelas; i += 1) {
@@ -1570,6 +1613,8 @@
             parcela_grupo: grupo,
             parcela_numero: tipo === "PARCELADA" ? i + 1 : null,
             parcela_total: tipo === "PARCELADA" ? parcelas : null,
+            recorrencia: tipo === "RECORRENTE" ? form.recorrencia.value : null,
+            serie_recorrencia_id: tipo === "RECORRENTE" ? serieRecorrente : null,
             cancelado: false,
           }).select("id").single();
           if (error) throw error;
@@ -2177,6 +2222,7 @@
          <label>Categoria</label><select name="categoria">${cats.map((c) => `<option>${esc(c.nome)}</option>`).join("")}</select>
          <label>Centro de custo</label><select name="centro">${centros.map((c) => `<option>${esc(c.nome)}</option>`).join("")}</select>
          <label>Tipo</label><select name="tipo"><option value="UNICA">Única</option><option value="RECORRENTE">Recorrente</option><option value="PARCELADA">Parcelada</option></select>
+         <label>Periodicidade</label><select name="recorrencia"><option value="">Escolha se for recorrente</option><option value="semanal">Semanal</option><option value="quinzenal">Quinzenal</option><option value="mensal">Mensal</option><option value="bimestral">Bimestral</option><option value="trimestral">Trimestral</option><option value="semestral">Semestral</option><option value="anual">Anual</option></select>
          <label>Parcelas</label><input name="parcelas" type="number" min="1" value="1">
          <label>Valor</label><input name="valor" type="number" min="0.01" step="0.01" required>
          <label>Lançamento</label><input name="lancamento" type="date" value="${core.hojeLocal()}" required>

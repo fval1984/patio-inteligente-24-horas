@@ -523,8 +523,21 @@
   background: #fff8f7;
 }
 
+.fin-est-table tr.is-soon td {
+  background: #fff8e8;
+}
+
+.fin-est-table tr.is-pending td {
+  background: #f7fbff;
+}
+
 .fin-est-table tr.is-paid td {
   color: #3d4d5c;
+}
+
+.fin-est-subtitle {
+  margin: 18px 0 8px;
+  font-size: 1rem;
 }
 
 #finEstruturaRoot .fin-est-link {
@@ -548,6 +561,9 @@
 .fin-est-pill.is-ok { background: #e8f7ee; color: #157a3a; }
 .fin-est-pill.is-bad { background: #fdecec; color: #b42318; }
 .fin-est-pill.is-wait { background: #fff4e0; color: #9a5b00; }
+.fin-est-pill.is-soon { background: #fff1cc; color: #8a5a00; }
+.fin-mini-kpi.is-soon strong,
+#finEstruturaRoot .fin-est-kpi.is-soon strong { color: #8a5a00 !important; }
 
 .fin-toast {
   position: sticky;
@@ -680,6 +696,12 @@
   }
   .fin-row-card.is-late {
     background: #fff8f7;
+  }
+  .fin-row-card.is-soon {
+    background: #fff8e8;
+  }
+  .fin-row-card.is-pending {
+    background: #f7fbff;
   }
   .fin-row-card header {
     display: flex;
