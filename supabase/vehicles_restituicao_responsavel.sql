@@ -1,5 +1,10 @@
 -- Destinação do veículo e responsável pela restituição (aditivo).
--- Não preenche registros existentes. Executar no Supabase → SQL Editor → Run.
+-- Não preenche registros existentes. Idempotente (ADD COLUMN IF NOT EXISTS).
+-- Executar no Supabase → SQL Editor → Run, se as colunas ainda não existirem.
+--
+-- Produção (mgnfuwlbvwarmjtiwsdh): aplicada em 2026-12-11 como migration
+-- vehicles_restituicao_responsavel. Backup prévio:
+-- public.backup_vehicles_before_destinacao_20261211 (563 linhas).
 
 ALTER TABLE public.vehicles
   ADD COLUMN IF NOT EXISTS destinacao text;
