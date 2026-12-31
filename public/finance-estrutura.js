@@ -1935,7 +1935,11 @@
         const modo = form.modo ? form.modo.value : "recorrencia";
         if (modo !== "proximos" && modo !== "recorrencia") throw new Error("Escolha o que apagar.");
         const hoje = core.hojeLocal();
-        const alvos = serieDaDespesa(serieId).filter((p) => !p.cancelado && !core.despesaBaixada(p) && core.ymd(p.data_vencimento) > hoje);
+        const alvos = serieDaDespesa(serieId).filter((p) => {
+          if (p.cancelado || core.despesaBaixada(p)) return false;
+          if (modo === "recorrencia") return true;
+          return core.ymd(p.data_vencimento) > hoje;
+        });
         for (const p of alvos) {
           const { data: canceladas, error } = await client
             .from("payables")
@@ -2637,7 +2641,7 @@
         `<input type="hidden" name="serie" value="${esc(t.dataset.pagarApagar)}">
          <p>Confirmar a exclusão? Contas pagas, o Caixa, o comprovante, o histórico e os lançamentos anteriores não serão apagados.</p>
          <label><input type="radio" name="modo" value="proximos" required> Excluir somente os próximos lançamentos recorrentes</label>
-         <label><input type="radio" name="modo" value="recorrencia" required> Excluir a recorrência e os lançamentos futuros ainda não pagos</label>`,
+         <label><input type="radio" name="modo" value="recorrencia" required> Excluir a recorrência e os lançamentos ainda não pagos. Conta paga permanece no histórico.</label>`,
         "apagar-recorrencia"
       );
       return;
