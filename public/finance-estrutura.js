@@ -65,8 +65,21 @@
     return state().vehicles || [];
   }
 
+  let veiculoIndexFonte = null;
+  let veiculoIndex = null;
+
   function veiculoDe(id) {
-    return veiculos().find((v) => String(v.id) === String(id)) || null;
+    if (id == null || id === "") return null;
+    const lista = veiculos();
+    if (veiculoIndexFonte !== lista) {
+      veiculoIndex = new Map();
+      for (const veiculo of lista) {
+        const chave = String(veiculo && veiculo.id);
+        if (!veiculoIndex.has(chave)) veiculoIndex.set(chave, veiculo);
+      }
+      veiculoIndexFonte = lista;
+    }
+    return veiculoIndex.get(String(id)) || null;
   }
 
   function receivables() {
@@ -109,18 +122,41 @@
     return !!(st.user && st.user.id && !st.patioOwnerUserId);
   }
 
+  const diaBrasilCache = new Map();
+  let diaBrasilFmt = null;
+
   function diaBrasil(value) {
     if (!value) return "";
     const bruto = String(value);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(bruto)) return bruto;
-    const data = new Date(value);
-    if (Number.isNaN(data.getTime())) return core.ymd(value);
-    return new Intl.DateTimeFormat("en-CA", {
-      timeZone: "America/Sao_Paulo",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(data);
+    const cached = diaBrasilCache.get(bruto);
+    if (cached !== undefined) return cached;
+    let saida = "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(bruto)) saida = bruto;
+    else {
+      const data = new Date(value);
+      if (Number.isNaN(data.getTime())) saida = core.ymd(value);
+      else {
+        if (!diaBrasilFmt) {
+          diaBrasilFmt = new Intl.DateTimeFormat("en-CA", {
+            timeZone: "America/Sao_Paulo",
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+          });
+        }
+        saida = diaBrasilFmt.format(data);
+      }
+    }
+    if (diaBrasilCache.size > 4000) diaBrasilCache.clear();
+    diaBrasilCache.set(bruto, saida);
+    return saida;
+  }
+
+  function ordenarPorData(rows, dataDe, recentePrimeiro) {
+    return rows
+      .map((item) => ({ item, chave: String(dataDe(item) || "") }))
+      .sort((a, b) => (recentePrimeiro ? b.chave.localeCompare(a.chave) : a.chave.localeCompare(b.chave)))
+      .map((linha) => linha.item);
   }
 
   function mesAtual() {
@@ -311,24 +347,32 @@
       .join("");
   }
 
+  let extraEmCurso = null;
+
   async function carregarExtra() {
-    const client = sb();
-    const userId = uid();
-    if (!client || !userId) return;
-    const [contas, centros, categorias, historico, conciliacao] = await Promise.all([
-      client.from("finance_contas").select("*").eq("user_id", userId).order("nome"),
-      client.from("finance_centros").select("*").eq("user_id", userId).order("nome"),
-      client.from("finance_categorias").select("*").eq("user_id", userId).order("nome"),
-      client.from("finance_historico").select("*").eq("user_id", userId).order("created_at", { ascending: false }).limit(200),
-      client.from("finance_conciliacao").select("*").eq("user_id", userId).order("data_movimento", { ascending: false }).limit(400),
-    ]);
-    ui.extra.contas = contas.data || [];
-    ui.extra.centros = centros.data || [];
-    ui.extra.categorias = categorias.data || [];
-    ui.extra.historico = historico.data || [];
-    ui.extra.conciliacao = conciliacao.data || [];
-    if (!ui.contaId && contasAtivas()[0]) ui.contaId = contasAtivas()[0].id;
-    ui.pronto = true;
+    if (extraEmCurso) return extraEmCurso;
+    extraEmCurso = (async () => {
+      const client = sb();
+      const userId = uid();
+      if (!client || !userId) return;
+      const [contas, centros, categorias, historico, conciliacao] = await Promise.all([
+        client.from("finance_contas").select("*").eq("user_id", userId).order("nome"),
+        client.from("finance_centros").select("*").eq("user_id", userId).order("nome"),
+        client.from("finance_categorias").select("*").eq("user_id", userId).order("nome"),
+        client.from("finance_historico").select("*").eq("user_id", userId).order("created_at", { ascending: false }).limit(200),
+        client.from("finance_conciliacao").select("*").eq("user_id", userId).order("data_movimento", { ascending: false }).limit(400),
+      ]);
+      ui.extra.contas = contas.data || [];
+      ui.extra.centros = centros.data || [];
+      ui.extra.categorias = categorias.data || [];
+      ui.extra.historico = historico.data || [];
+      ui.extra.conciliacao = conciliacao.data || [];
+      if (!ui.contaId && contasAtivas()[0]) ui.contaId = contasAtivas()[0].id;
+      ui.pronto = true;
+    })().finally(() => {
+      extraEmCurso = null;
+    });
+    return extraEmCurso;
   }
 
   async function historico(entidade, entidadeId, acao, detalhe) {
@@ -543,13 +587,15 @@
 
   function listaReceberDoMes() {
     const mes = mesReceber();
-    return cobrancasFaturadas()
-      .filter((r) => dataFaturamentoDe(r).slice(0, 7) === mes)
-      .sort((a, b) => String(dataFaturamentoDe(b)).localeCompare(String(dataFaturamentoDe(a))));
+    return ordenarPorData(
+      cobrancasFaturadas().filter((r) => dataFaturamentoDe(r).slice(0, 7) === mes),
+      dataFaturamentoDe,
+      true
+    );
   }
 
   function listaReceberBase() {
-    const rows = cobrancasFaturadas().sort((a, b) => String(dataFaturamentoDe(b)).localeCompare(String(dataFaturamentoDe(a))));
+    const rows = ordenarPorData(cobrancasFaturadas(), dataFaturamentoDe, true);
     if (!ui.receberMesAtivo) return rows;
     const mes = mesReceber();
     return rows.filter((r) => dataFaturamentoDe(r).slice(0, 7) === mes);
@@ -849,7 +895,9 @@
         const ref = info.rec ? rppDe(info.rec, info.vehicle) : "";
         return `${core.textoLimpo(m.descricao)} ${categoriaCaixa(m)} ${ref}`.toLowerCase().includes(q);
       })
-      .sort((a, b) => String(diaBrasil(b.data_movimento)).localeCompare(String(diaBrasil(a.data_movimento))) || String(b.data_movimento).localeCompare(String(a.data_movimento)));
+      .map((m) => ({ m, dia: diaBrasil(m.data_movimento), bruto: String(m.data_movimento || "") }))
+      .sort((a, b) => b.dia.localeCompare(a.dia) || b.bruto.localeCompare(a.bruto))
+      .map((linha) => linha.m);
   }
 
   function resumoCaixaMes(mes) {
