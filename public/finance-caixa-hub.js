@@ -161,7 +161,9 @@
 
   function abrir(next) {
     filtro = next;
-    if (next === "a_faturar" && typeof global.openFinanceSubview === "function") {
+    if (next === "a_faturar" && typeof global.openPatioSubview === "function") {
+      global.openPatioSubview("aguardando_faturamento");
+    } else if (next === "a_faturar" && typeof global.openFinanceSubview === "function") {
       global.openFinanceSubview("aguardando", { skipRefresh: true });
     } else if (next === "faturados") {
       global.cobrancaUi?.showCharges?.("pendentes");

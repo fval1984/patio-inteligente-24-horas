@@ -56,6 +56,7 @@ assert.ok(sug && sug.movimento.id === "m1");
 
 assert.strictEqual(api.mapearAba("entradas"), "receber");
 assert.strictEqual(api.mapearAba("saidas"), "pagar");
+assert.strictEqual(api.mapearAba("aguardando"), "");
 
 const patio = api.diariasAcumuladas(
   [{ status: "NO_PATIO", valor_diaria: 50, data_entrada: "2026-12-20T12:00:00" }],

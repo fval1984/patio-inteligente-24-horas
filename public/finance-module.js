@@ -7311,6 +7311,10 @@
   function financeActivateSubview(view, opts = {}) {
     if (!view || view === "none") return;
     const resolved = financeNormalizeFinanceView(view);
+    if (resolved === "aguardando" || resolved === "aguardando_faturamento" || view === "aguardando_faturamento") {
+      financeHostPatioAguardando();
+      return;
+    }
     if (!opts.forceLegacy && typeof window.caixaOperacional?.captura === "function") {
       try {
         if (window.caixaOperacional.captura(resolved)) {
@@ -7328,10 +7332,6 @@
         console.error("financeiro", err);
         document.getElementById("viewFinanceiro")?.classList.remove("caixa-op-on");
       }
-    }
-    if (resolved === "aguardando") {
-      financeHostPatioAguardando();
-      return;
     }
     if (resolved === "cobrancas") {
       financeHostCobrancas();
@@ -7667,11 +7667,19 @@
 
   window.setFinanceView = function setFinanceView(view) {
     if (!view || view === "none") return;
+    if (view === "aguardando" || view === "aguardando_faturamento" || view === "fechando_ciclo") {
+      if (typeof window.openPatioSubview === "function") window.openPatioSubview("aguardando_faturamento");
+      return;
+    }
     financeActivateSubview(view);
   };
 
   window.openFinanceSubview = function openFinanceSubview(sub, opts = {}) {
     if (!sub) return;
+    if (sub === "aguardando" || sub === "aguardando_faturamento" || sub === "fechando_ciclo") {
+      if (typeof window.openPatioSubview === "function") window.openPatioSubview("aguardando_faturamento");
+      return;
+    }
     financeActivateSubview(sub);
     const hidden = financeRoot()?.classList.contains("hidden");
     if (hidden && typeof showMainView === "function") {

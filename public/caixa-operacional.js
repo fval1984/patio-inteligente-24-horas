@@ -2659,6 +2659,12 @@
   }
 
   function captura(view) {
+    if (view === "aguardando" || view === "aguardando_faturamento") {
+      ativo = false;
+      document.getElementById("viewFinanceiro")?.classList.remove("caixa-op-on");
+      if (typeof global.openPatioSubview === "function") global.openPatioSubview("aguardando_faturamento");
+      return true;
+    }
     if (view === "entradas" || view === "receber") {
       ativo = false;
       document.getElementById("viewFinanceiro")?.classList.remove("caixa-op-on");

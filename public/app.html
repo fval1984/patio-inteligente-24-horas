@@ -8793,7 +8793,7 @@
             <div class="section-card patio-subview hidden" data-subview="aguardando_faturamento">
               <div class="pill">Aguardando faturamento</div>
               <p class="notice" style="margin: 0 0 12px">
-                Veículos já retirados, com diárias encerradas, ainda sem faturamento confirmado. Faturar confere o valor e o vencimento e só então cria a conta a receber.
+                Veículos retirados que ainda não foram faturados. Faturar envia o registro para Contas a receber. Esta lista permanece na Gestão de Pátio.
               </p>
               <form id="patioAguardandoPlacaForm" class="filter-bar" style="margin: 0 0 12px" action="#" novalidate>
                 <label for="patioAguardandoPlaca">Placa</label>
@@ -8826,10 +8826,8 @@
                       <th><input type="checkbox" id="patioAguardandoSelectHead" title="Selecionar todos" aria-label="Selecionar todos" /></th>
                       <th>Data da saída</th>
                       <th>RPP</th>
-                      <th>Veículo</th>
-                      <th>Placa</th>
-                      <th>Diárias</th>
-                      <th>Valor total</th>
+                      <th>Veículo e placa</th>
+                      <th>Valor</th>
                       <th>Ações</th>
                     </tr>
                   </thead>
@@ -11482,7 +11480,7 @@
     <script src="/finance-restore-settled-plan.js?v=20260818restore7"></script>
     <script src="/caderneta-situacao.js?v=20261222fin1"></script>
     <script src="/ficha-consulta-painel.js?v=20261201ficha3"></script>
-    <script src="/finance-module.js?v=20261231fluxo3"></script>
+    <script src="/finance-module.js?v=20261231fat1"></script>
     <script src="/acerto-parcial.js?v=20261202pgparcial1"></script>
     <script src="/finance-notas-transporte.js?v=20261111nt1"></script>
     <script src="/payment-receipt.js?v=20261005recibo10"></script>
@@ -11490,7 +11488,7 @@
     <script src="/financial-metrics-service.js?v=20260818finact8"></script>
     <script src="/financial-dashboard-ui.js?v=20260818finact6"></script>
     <script src="/partner-program.js?v=20261112pp1"></script>
-    <script src="/finance-simple-ui.js?v=20261211visaogeral2"></script>
+    <script src="/finance-simple-ui.js?v=20261231fat1"></script>
     <script src="/finance-action-ui.js?v=20261119filtros"></script>
     <script src="/finance-pix-ui.js?v=20261112pix1"></script>
     <script src="/patio-dashboard.js?v=20260715gestor"></script>
@@ -11529,11 +11527,11 @@
     <script src="/cobranca-ui.js?v=20261126libfin1"></script>
     <script src="/remocao-service.js?v=20261221ger3"></script>
     <script src="/remocao-ui.js?v=20261221ger3"></script>
-    <script src="/finance-caixa-hub.js?v=20261116caixa1"></script>
+    <script src="/finance-caixa-hub.js?v=20261231fat1"></script>
     <script src="/periodo-filtro.js?v=20261123periodo1"></script>
     <script src="/vinculo-filtros.js?v=20261124per1"></script>
     <script src="/liberacao-financeiro.js?v=20261126entradas1"></script>
-    <script src="/caixa-operacional.js?v=20261223caderneta2"></script>
+    <script src="/caixa-operacional.js?v=20261231fat1"></script>
     <script src="/finance-estrutura-core.js?v=20261231fluxo3"></script>
     <script src="/finance-estrutura.js?v=20261231fluxo2"></script>
     <script src="/parceiro-caderneta.js?v=20261117cad1"></script>
@@ -24002,22 +24000,16 @@
         closePatioFaturamentoModal();
         await Promise.all([loadVehicles(), loadReceivables(), loadCycleClosures()]);
         if (opts?.semTela) return { ok: true };
-        renderVehicles();
-        updateDashboard();
-        if (opts?.navegar === false) return { ok: true };
-        if (typeof window.abrirCadernetaParceiro === "function") {
-          window.abrirCadernetaParceiro(vehicle ? listaVehicleEffectiveRpfPartnerId(vehicle) : "");
+        if (typeof openPatioSubview === "function") openPatioSubview("aguardando_faturamento");
+        else {
+          renderVehicles();
+          updateDashboard();
         }
-        const devedorBruto = vehicle ? vehicleRpfNome(vehicle) : "";
-        const devedorLimpo = String(
-          typeof financeStripFinmetaText === "function" ? financeStripFinmetaText(devedorBruto) : devedorBruto || ""
-        ).trim();
-        const devedor = devedorLimpo && devedorLimpo !== "—" && devedorLimpo !== "-" ? devedorLimpo : "";
-        const caderneta = devedor ? `na caderneta de ${devedor}` : "na caderneta do responsável";
+        if (opts?.navegar === false) return { ok: true };
         const baseMsg =
           promoteOpts.outcome === "duplicate"
-            ? `CDF gerado. Este ciclo já estava ${caderneta}. Nenhum registro duplicado foi criado.`
-            : `CDF gerado. O mesmo registro saiu de Aguardando Faturamento e entrou ${caderneta}. O Caixa só recebe quando o pagamento for confirmado.`;
+            ? "Este ciclo já estava em Contas a receber. Nenhum registro duplicado foi criado."
+            : "Faturamento confirmado. O registro saiu de Aguardando Faturamento e entrou em Contas a receber. O Caixa só recebe quando o pagamento for confirmado.";
         const aviso = closureWarning ? `${baseMsg}\n\nO fechamento do ciclo no pátio não foi atualizado: ${closureWarning}` : baseMsg;
         if (opts?.adiarAviso) return { ok: true, aviso };
         alert(aviso);
@@ -24245,7 +24237,7 @@
             lista.length && patioAguardandoParceiroId
               ? "Nenhum veículo aguardando faturamento com o parceiro selecionado."
               : "Nenhum veículo aguardando faturamento. Depois de concluir o ciclo no pátio (VRP), o registro aparece aqui até emitir a nota fiscal ou a cobrança.",
-            8
+            6
           );
           patioAguardandoSelecionados.clear();
           patioAguardandoAtualizarSelecao();
@@ -24276,16 +24268,14 @@
             const closureAttr = closure?.id ? ` data-closure-id="${closure.id}"` : "";
             const marcado = patioAguardandoSelecionados.has(String(r.id)) ? " checked" : "";
             const destaque = String(r.id) === String(patioAguardandoTopoDestaque) ? ' style="outline: 2px solid #8a9a3a"' : "";
-            const diarias = closure?.diarias || receivableObservacoesMeta(r)?.calculo_patio?.dias || "-";
+            const veiculoTxt = [vehicle.marca, vehicle.modelo].filter(Boolean).join(" ") || "Veículo";
             return `
               <tr data-receivable-row="${r.id}" data-vehicle-row="${vehicle.id}"${destaque}>
                 <td data-label="Selecionar"><input type="checkbox" class="patio-aguardando-check" value="${escapeHtml(String(r.id))}"${marcado} aria-label="Selecionar ${escapeHtml(vehicle.placa || "veículo")}" /></td>
                 <td data-label="Data da saída">${escapeHtml(pFim)}</td>
                 <td data-label="RPP">${escapeHtml(financeStripFinmetaText(rpfNome) || "-")}</td>
-                <td data-label="Veículo">${escapeHtml([vehicle.marca, vehicle.modelo].filter(Boolean).join(" ") || "-")}</td>
-                <td data-label="Placa">${vehiclePlateOpenHtml(vehicle.placa, vehicle.id, "sm")}</td>
-                <td data-label="Diárias">${escapeHtml(String(diarias))}</td>
-                <td data-label="Valor total">${valorCiclo}</td>
+                <td data-label="Veículo e placa">${escapeHtml(veiculoTxt)} · ${vehiclePlateOpenHtml(vehicle.placa, vehicle.id, "sm")}</td>
+                <td data-label="Valor">${valorCiclo}</td>
                 <td class="actions" data-label="Ações">
                   ${
                     FINANCE_MANUAL_ONLY || isGestorPista
@@ -36147,10 +36137,9 @@ ${body}
         const top = navStack[navStack.length - 1];
         if (!sub) return;
         if (top === `patio:${sub}`) {
-          if (sub === "aguardando_faturamento") {
-            setPatioView(sub);
-            if (typeof renderVehicles === "function") renderVehicles();
-          }
+          showMainView("patio");
+          setPatioView(sub);
+          if (sub === "aguardando_faturamento" && typeof renderVehicles === "function") renderVehicles();
           return;
         }
         if (top && typeof top === "string" && top.startsWith("patio:")) navStack.pop();

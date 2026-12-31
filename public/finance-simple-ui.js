@@ -850,7 +850,8 @@
       return;
     }
     if (view === "aguardando") {
-      if (typeof setFinanceView === "function") setFinanceView("aguardando");
+      if (typeof global.openPatioSubview === "function") global.openPatioSubview("aguardando_faturamento");
+      else if (typeof setFinanceView === "function") setFinanceView("aguardando");
       return;
     }
     if (view === "cobrancas") {
