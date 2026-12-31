@@ -1,5 +1,5 @@
 ﻿<!DOCTYPE html>
-<!-- amplipatio-static build=partners-tabs-v2 -->
+<!-- amplipatio-static build=navegacao-modulos-v1 -->
 <html lang="pt-BR" data-theme="light">
   <head>
     <script>
@@ -7986,7 +7986,7 @@
     <link rel="stylesheet" href="/ampliguard-vistoria-ui.css?v=20261116vis1" />
     <link rel="stylesheet" href="/ampliguard-mobile.css?v=20261123patioframe1" />
     <link rel="stylesheet" href="/vehicle-plate-ui.css?v=20261112plate12" />
-    <link rel="stylesheet" href="/ampliguard-ds.css?v=20261223caderneta2" />
+    <link rel="stylesheet" href="/ampliguard-ds.css?v=20261231nav1" />
     <link rel="stylesheet" href="/datas-br.css?v=20261216datas2" />
     <link rel="stylesheet" href="/vehicle-labels.css?v=20261109qr2" />
     <link rel="stylesheet" href="/vehicle-id-ficha.css?v=20261221print1" />
@@ -8077,76 +8077,40 @@
               <span class="dashboard-system-btn__title">Dashboard</span>
             </button>
             <div class="ag-nav-group" data-nav-module="patio">
-              <button type="button" class="dashboard-system-btn" id="dashboardOpenPatio" aria-expanded="false" aria-controls="agNavPatioSub">
+              <button type="button" class="dashboard-system-btn" id="dashboardOpenPatio" data-ag-go="patio">
                 <span class="ag-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 4l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span>
                 <span class="dashboard-system-btn__title">Gestão de Pátio</span>
               </button>
-              <div class="ag-nav-sub" id="agNavPatioSub">
-                <button type="button" class="ag-nav-subbtn" data-ag-go="patio:inicio">Dashboard</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="patio:no_patio">Veículos no pátio</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="patio:aguardando_faturamento">Aguardando faturamento</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="patio:extrato_valores">Extrato</button>
-              </div>
             </div>
             <div class="ag-nav-group" data-nav-module="financeiro">
-              <button type="button" class="dashboard-system-btn" id="dashboardOpenFinance" aria-expanded="false" aria-controls="agNavFinanceSub">
+              <button type="button" class="dashboard-system-btn" id="dashboardOpenFinance" data-ag-go="financeiro">
                 <span class="ag-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="M17 6H9.5a3.5 3.5 0 0 0 0 7H14a3.5 3.5 0 0 1 0 7H6"/></svg></span>
                 <span class="dashboard-system-btn__title">Financeiro</span>
               </button>
-              <div class="ag-nav-sub" id="agNavFinanceSub">
-                <button type="button" class="ag-nav-subbtn" data-ag-go="fin:receber">Contas a receber</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="fin:pagar">Contas a pagar</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="fin:caixa">Caixa</button>
-              </div>
             </div>
             <div class="ag-nav-group" data-nav-module="remocao">
-              <button type="button" class="dashboard-system-btn" id="dashboardOpenRemocao" aria-expanded="false" aria-controls="agNavRemocaoSub">
+              <button type="button" class="dashboard-system-btn" id="dashboardOpenRemocao" data-ag-go="remocao">
                 <span class="ag-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>
                 <span class="dashboard-system-btn__title">Remoção</span>
               </button>
-              <div class="ag-nav-sub" id="agNavRemocaoSub">
-                <button type="button" class="ag-nav-subbtn" id="dashboardRemocaoServicos" data-ag-go="remocao:servicos">Serviços de remoção</button>
-                <button type="button" class="ag-nav-subbtn" id="dashboardRemocaoGerador" data-ag-go="remocao:gerador">Gerador de texto</button>
-              </div>
             </div>
             <div class="ag-nav-group" data-nav-module="parceiros">
-              <button type="button" class="dashboard-system-btn" id="dashboardOpenParceiros" aria-expanded="false" aria-controls="agNavParceirosSub">
+              <button type="button" class="dashboard-system-btn" id="dashboardOpenParceiros" data-ag-go="parceiros">
                 <span class="ag-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"/><circle cx="9.5" cy="7" r="3"/><path d="M20 8v6"/><path d="M17 11h6"/></svg></span>
                 <span class="dashboard-system-btn__title">Parceiros</span>
               </button>
-              <div class="ag-nav-sub" id="agNavParceirosSub">
-                <button type="button" class="ag-nav-subbtn" data-ag-go="parceiros:escritorios">Escritório</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="parceiros:financeiras">Financeira</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="parceiros:leiloeiros">Leiloeiro</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="parceiros:patios">Pátio</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="parceiros:localizadores">Localizador</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="parceiros:reboque">Reboque e Transporte</button>
-              </div>
             </div>
             <div class="ag-nav-group" data-nav-module="lista">
-              <button type="button" class="dashboard-system-btn" id="dashboardOpenLista" aria-expanded="false" aria-controls="agNavListaSub">
+              <button type="button" class="dashboard-system-btn" id="dashboardOpenLista" data-ag-go="lista">
                 <span class="ag-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg></span>
                 <span class="dashboard-system-btn__title">Listas</span>
               </button>
-              <div class="ag-nav-sub" id="agNavListaSub">
-                <button type="button" class="ag-nav-subbtn" data-ag-go="lista:vnp">VNP</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="lista:vrp">VRP</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="lista:aguardando_faturamento" data-lista-gestor-hide="1">Aguardando faturamento</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="lista:receber" data-lista-gestor-hide="1">Contas a receber</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="lista:pagar" data-lista-gestor-hide="1">Contas a pagar</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="lista:caixa" data-lista-gestor-hide="1">Caixa</button>
-              </div>
             </div>
             <div class="ag-nav-group" data-nav-module="configuracoes">
-              <button type="button" class="dashboard-system-btn" id="dashboardOpenConfiguracoes" aria-expanded="false" aria-controls="agNavConfigSub">
+              <button type="button" class="dashboard-system-btn" id="dashboardOpenConfiguracoes" data-ag-go="configuracoes">
                 <span class="ag-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9c.3.6.9 1 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span>
                 <span class="dashboard-system-btn__title">Configurações</span>
               </button>
-              <div class="ag-nav-sub" id="agNavConfigSub">
-                <button type="button" class="ag-nav-subbtn" data-ag-go="config:dados">Pátio e textos</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="config:usuarios">Usuários</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="config:apresentacao">Propaganda Institucional</button>
-              </div>
             </div>
           </nav>
         </div>
@@ -8289,6 +8253,14 @@
               <button class="secondary close-view" type="button" data-close-stack="true" aria-label="Fechar">X</button>
             </div>
           </div>
+          <div class="subnav ag-module-tabs" id="listaSubnav" role="tablist" aria-label="Listas">
+            <button type="button" class="active" data-lista-subview="vnp">VNP</button>
+            <button type="button" data-lista-subview="vrp">VRP</button>
+            <button type="button" data-lista-subview="aguardando_faturamento" data-lista-gestor-hide="1">Aguardando faturamento</button>
+            <button type="button" data-lista-subview="receber" data-lista-gestor-hide="1">Contas a receber</button>
+            <button type="button" data-lista-subview="pagar" data-lista-gestor-hide="1">Contas a pagar</button>
+            <button type="button" data-lista-subview="caixa" data-lista-gestor-hide="1">Caixa</button>
+          </div>
           <div class="filter-bar" style="margin: 0 0 14px; flex-wrap: wrap; gap: 10px; align-items: flex-end">
             <div>
               <label for="listaFilterLocator">Parceiro</label>
@@ -8351,14 +8323,6 @@
             <button type="button" class="secondary hidden" id="listaFiltersPrintReceber" title="Relatório agrupado por RPV ou RPP">Imprimir relatório</button>
             <button type="button" class="secondary" id="listaFiltersDownloadPdf">Baixar PDF (A4)</button>
           </div>
-          <div class="subnav" id="listaSubnav" style="margin-bottom: 12px; flex-wrap: wrap">
-            <button type="button" class="active" data-lista-subview="vnp">VNP</button>
-            <button type="button" data-lista-subview="vrp">VRP</button>
-            <button type="button" data-lista-subview="aguardando_faturamento" data-lista-gestor-hide="1">Aguardando faturamento</button>
-            <button type="button" data-lista-subview="receber" data-lista-gestor-hide="1">Contas a receber</button>
-            <button type="button" data-lista-subview="pagar" data-lista-gestor-hide="1">Contas a pagar</button>
-            <button type="button" data-lista-subview="caixa" data-lista-gestor-hide="1">Caixa</button>
-          </div>
           <div id="listaCaptureRoot" class="lista-capture-root" style="background: #fff; color: #111; padding: 16px; border-radius: 12px; border: 1px solid #ddd">
             <div class="lista-capture-heading-row">
               <div id="listaCaptureHeading"></div>
@@ -8393,7 +8357,7 @@
           <div class="toolbar patio-toolbar">
             <div class="patio-toolbar-text">
               <h2>Gestão de Pátio</h2>
-              <nav id="patioSubnav" class="subnav patio-nav-inline" aria-label="Secções do pátio">
+              <nav id="patioSubnav" class="subnav patio-nav-inline ag-module-tabs" aria-label="Secções do pátio">
                 <button type="button" class="secondary" data-subview="inicio">Dashboard</button>
                 <button type="button" class="secondary" data-subview="no_patio">Veículos no pátio</button>
                 <button type="button" class="secondary" data-subview="aguardando_faturamento">Aguardando faturamento</button>
@@ -8849,8 +8813,7 @@
               <button type="button" id="aoOpenCreate" class="hidden">Novo escritório</button>
             </div>
           </div>
-          <div id="partnerCategoryKpis" class="ao-kpis" aria-label="Resumo de parceiros"></div>
-          <div id="partnerSubnav" class="subnav">
+          <div id="partnerSubnav" class="subnav ag-module-tabs" role="tablist" aria-label="Tipos de parceiro">
             <button type="button" data-subview="escritorios" class="active">Escritório</button>
             <button type="button" data-subview="financeiras">Financeira</button>
             <button type="button" data-subview="leiloeiros">Leiloeiro</button>
@@ -8858,6 +8821,7 @@
             <button type="button" data-subview="localizadores">Localizador</button>
             <button type="button" data-subview="reboque">Reboque e Transporte</button>
           </div>
+          <div id="partnerCategoryKpis" class="ao-kpis" aria-label="Resumo de parceiros"></div>
           <div class="partner-subview hidden" data-subview="cadernetas">
             <div id="parceiroCadernetaRoot">
             <div class="finance-subview" data-finance-subview="receber">
@@ -9123,7 +9087,7 @@
             <p class="notice" style="margin: 0 0 12px">
               Cadastro próprio de escritórios. O vínculo com o veículo/demanda guarda o ID do escritório, não o nome.
             </p>
-            <div id="escritoriosSubnav" class="subnav">
+            <div id="escritoriosSubnav" class="subnav ag-module-tabs" role="tablist" aria-label="Escritórios">
               <button type="button" data-ao-sub="cadastro" class="active">Cadastro</button>
               <button type="button" data-ao-sub="relatorio">Relatório de escritório</button>
             </div>
@@ -9671,7 +9635,7 @@
               <button type="button" id="saveSettings">Salvar alterações</button>
             </div>
           </div>
-          <div class="subnav" id="configSubnav" role="tablist" style="margin-bottom: 14px">
+          <div class="subnav ag-module-tabs" id="configSubnav" role="tablist" aria-label="Configurações">
             <button type="button" role="tab" data-config-subview="dados" class="active">Pátio e textos</button>
             <button type="button" role="tab" data-config-subview="usuarios">Usuários</button>
             <button type="button" role="tab" data-config-subview="apresentacao">Propaganda Institucional</button>
@@ -11526,7 +11490,7 @@
     <script src="/cobranca-service.js?v=20261116cx6"></script>
     <script src="/cobranca-ui.js?v=20261126libfin1"></script>
     <script src="/remocao-service.js?v=20261221ger3"></script>
-    <script src="/remocao-ui.js?v=20261221ger3"></script>
+    <script src="/remocao-ui.js?v=20261231nav1"></script>
     <script src="/finance-caixa-hub.js?v=20261231fat1"></script>
     <script src="/periodo-filtro.js?v=20261123periodo1"></script>
     <script src="/vinculo-filtros.js?v=20261124per1"></script>
@@ -12658,7 +12622,7 @@
           if (leaf && nav.contains(leaf)) {
             event.preventDefault();
             agNavigate(leaf.getAttribute("data-ag-go"));
-            if (mobile()) setCollapsed(true);
+            setCollapsed(true);
             return;
           }
           const head = event.target.closest(".ag-nav-group > .dashboard-system-btn");
@@ -12672,9 +12636,81 @@
         window.addEventListener("resize", () => apply(document.body.classList.contains("ag-nav-collapsed")));
       })();
 
+      const NAV_KEY_STORAGE = "ampliguard-nav-key";
+
+      function persistNavKey(key) {
+        if (!key || /:none$/.test(key) || key === "none") return;
+        if (typeof navigationChosenByUser !== "undefined" && !navigationChosenByUser) return;
+        try {
+          sessionStorage.setItem(NAV_KEY_STORAGE, key);
+          const moduleId = String(key).split(":")[0];
+          const raw = sessionStorage.getItem("ampliguard-nav-modules") || "{}";
+          const map = JSON.parse(raw);
+          map[moduleId] = key;
+          sessionStorage.setItem("ampliguard-nav-modules", JSON.stringify(map));
+        } catch (e) {}
+        try {
+          const url = new URL(window.location.href);
+          if (url.searchParams.get("nav") === key) return;
+          url.searchParams.set("nav", key);
+          history.replaceState(null, "", url.pathname + url.search + url.hash);
+        } catch (e) {}
+      }
+
+      function readPersistedNavKey() {
+        try {
+          return sessionStorage.getItem(NAV_KEY_STORAGE) || "";
+        } catch (e) {
+          return "";
+        }
+      }
+
+      function currentAgNavKey() {
+        const visible = (id) => {
+          const el = document.getElementById(id);
+          return !!(el && !el.classList.contains("hidden"));
+        };
+        if (visible("viewPatio")) {
+          if (!currentPatioView || currentPatioView === "none") return "";
+          return "patio:" + currentPatioView;
+        }
+        if (visible("viewFinanceiro")) {
+          const vista = window.financeEstrutura && typeof window.financeEstrutura.vista === "function"
+            ? window.financeEstrutura.vista()
+            : window.caixaOperacional && typeof window.caixaOperacional.vista === "function" ? window.caixaOperacional.vista() : "visao";
+          return "fin:" + (vista === "dashboard" || vista === "visao" ? "receber" : vista);
+        }
+        if (visible("viewParceiros")) return "parceiros:" + (currentPartnerView || "escritorios");
+        if (visible("viewLista")) return "lista:" + (currentListaView || "vnp");
+        if (visible("viewConfiguracoes")) return "config:" + (typeof currentConfigSubview !== "undefined" && currentConfigSubview ? currentConfigSubview : "dados");
+        if (visible("viewBiExecutivo")) return "bi";
+        if (visible("viewRemocao")) {
+          return window.remocaoUi && typeof window.remocaoUi.tela === "function" && window.remocaoUi.tela() === "gerador"
+            ? "remocao:gerador"
+            : "remocao:servicos";
+        }
+        if (visible("viewDashboard")) return "dashboard";
+        return "";
+      }
+
+      function lastNavForModule(prefix, fallback) {
+        try {
+          const map = JSON.parse(sessionStorage.getItem("ampliguard-nav-modules") || "{}");
+          const saved = map[prefix] || "";
+          if ((saved === prefix || saved.indexOf(prefix + ":") === 0) && !/:none$/.test(saved)) return saved;
+        } catch (e) {}
+        const saved = readPersistedNavKey();
+        if (saved === prefix || saved.indexOf(prefix + ":") === 0) return saved.indexOf(":") >= 0 ? saved : fallback;
+        return fallback;
+      }
+
       function agNavigate(go) {
         if (!go) return;
         rememberUserNavigation();
+        const viewVisible = (id) => {
+          const el = document.getElementById(id);
+          return !!(el && !el.classList.contains("hidden"));
+        };
         if (typeof isPrestadorRemocao !== "undefined" && isPrestadorRemocao) {
           if (typeof window.remocaoUi?.preparar === "function") {
             window.remocaoUi.preparar(go === "remocao:gerador" ? "gerador" : "servicos");
@@ -12684,8 +12720,16 @@
           return;
         }
         if (go === "remocao" || go.indexOf("remocao:") === 0) {
+          let tela = "servicos";
+          if (go === "remocao:gerador") tela = "gerador";
+          else if (go === "remocao:servicos") tela = "servicos";
+          else if (viewVisible("viewRemocao") && window.remocaoUi && typeof window.remocaoUi.tela === "function") {
+            tela = window.remocaoUi.tela() === "gerador" ? "gerador" : "servicos";
+          } else if (lastNavForModule("remocao", "remocao:servicos") === "remocao:gerador") {
+            tela = "gerador";
+          }
           if (typeof window.remocaoUi?.preparar === "function") {
-            window.remocaoUi.preparar(go === "remocao:gerador" ? "gerador" : "servicos");
+            window.remocaoUi.preparar(tela);
           }
           openMainView("remocao");
           syncAgSideNav();
@@ -12696,8 +12740,29 @@
           else openMainView("dashboard");
         } else if (go === "bi") {
           navigateMainViewFromNav("biExecutivo");
+        } else if (go === "patio") {
+          if (viewVisible("viewPatio") && currentPatioView && currentPatioView !== "none") {
+            openPatioSubview(currentPatioView);
+          } else {
+            const saved = lastNavForModule("patio", "patio:no_patio");
+            openPatioSubview(saved.indexOf("patio:") === 0 ? saved.slice(6) : "no_patio");
+          }
         } else if (go.indexOf("patio:") === 0) {
           openPatioSubview(go.slice(6));
+        } else if (go === "financeiro" || go === "fin") {
+          const already = viewVisible("viewFinanceiro");
+          const vistaAtual =
+            already && window.financeEstrutura && typeof window.financeEstrutura.vista === "function"
+              ? window.financeEstrutura.vista()
+              : "";
+          const saved = lastNavForModule("fin", "fin:receber");
+          const vista = vistaAtual || (saved.indexOf("fin:") === 0 ? saved.slice(4) : "receber");
+          openMainView("financeiro");
+          if (window.financeEstrutura && typeof window.financeEstrutura.ativar === "function") {
+            window.financeEstrutura.ativar(vista === "dashboard" || vista === "visao" ? "receber" : vista);
+          } else if (typeof setFinanceView === "function") {
+            setFinanceView(vista === "dashboard" || vista === "visao" ? "receber" : vista);
+          }
         } else if (go.indexOf("fin:") === 0) {
           const vista = go.slice(4);
           if (vista === "caderneta") {
@@ -12714,10 +12779,29 @@
           } else if (typeof setFinanceView === "function") {
             setFinanceView(vista);
           }
+        } else if (go === "parceiros") {
+          if (viewVisible("viewParceiros") && currentPartnerView) openPartnerSubview(currentPartnerView);
+          else {
+            const saved = lastNavForModule("parceiros", "parceiros:escritorios");
+            openPartnerSubview(saved.indexOf("parceiros:") === 0 ? saved.slice(10) : "escritorios");
+          }
         } else if (go.indexOf("parceiros:") === 0) {
           openPartnerSubview(go.slice(10));
+        } else if (go === "lista") {
+          if (viewVisible("viewLista") && currentListaView) openListaSubview(currentListaView);
+          else {
+            const saved = lastNavForModule("lista", "lista:vnp");
+            openListaSubview(saved.indexOf("lista:") === 0 ? saved.slice(6) : "vnp");
+          }
         } else if (go.indexOf("lista:") === 0) {
           openListaSubview(go.slice(6));
+        } else if (go === "configuracoes" || go === "config") {
+          const sub =
+            viewVisible("viewConfiguracoes") && typeof currentConfigSubview !== "undefined" && currentConfigSubview
+              ? currentConfigSubview
+              : lastNavForModule("config", "config:dados").replace(/^config:/, "") || "dados";
+          openMainView("configuracoes");
+          setConfigSubview(sub);
         } else if (go.indexOf("config:") === 0) {
           openMainView("configuracoes");
           setConfigSubview(go.slice(7));
@@ -12728,44 +12812,34 @@
       function syncAgSideNav() {
         const nav = document.getElementById("dashboardSystemEntry");
         if (!nav) return;
-        const visible = (id) => {
-          const el = document.getElementById(id);
-          return !!(el && !el.classList.contains("hidden"));
+        const key = currentAgNavKey();
+        const moduleGo = {
+          dashboard: "dashboard",
+          patio: "patio",
+          fin: "financeiro",
+          financeiro: "financeiro",
+          parceiros: "parceiros",
+          lista: "lista",
+          config: "configuracoes",
+          configuracoes: "configuracoes",
+          remocao: "remocao",
+          bi: "bi",
         };
-        let key = "";
-        if (visible("viewPatio")) key = "patio:" + (currentPatioView || "no_patio");
-        else if (visible("viewFinanceiro")) {
-          const vista = window.financeEstrutura && typeof window.financeEstrutura.vista === "function"
-            ? window.financeEstrutura.vista()
-            : window.caixaOperacional && typeof window.caixaOperacional.vista === "function" ? window.caixaOperacional.vista() : "visao";
-          key = "fin:" + (vista === "dashboard" ? "visao" : vista);
-        } else if (visible("viewParceiros")) key = "parceiros:" + (currentPartnerView || "escritorios");
-        else if (visible("viewLista")) key = "lista:" + (currentListaView || "vnp");
-        else if (visible("viewConfiguracoes")) key = "config:" + (typeof currentConfigSubview !== "undefined" ? currentConfigSubview : "dados");
-        else if (visible("viewBiExecutivo")) key = "bi";
-        else if (visible("viewRemocao")) {
-          key = window.remocaoUi && typeof window.remocaoUi.tela === "function" && window.remocaoUi.tela() === "gerador"
-            ? "remocao:gerador"
-            : "remocao:servicos";
-        }
-        else if (visible("viewDashboard")) key = "dashboard";
+        const go = moduleGo[String(key).split(":")[0]] || key;
         nav.querySelectorAll("[data-ag-go]").forEach((btn) => {
-          btn.classList.toggle("is-current", btn.getAttribute("data-ag-go") === key);
+          const btnGo = btn.getAttribute("data-ag-go");
+          const on = btnGo === go || btnGo === key;
+          btn.classList.toggle("is-current", on);
+          btn.classList.toggle("active", on);
         });
-        nav.querySelectorAll(".ag-nav-group").forEach((group) => {
-          const hit = !!group.querySelector('.ag-nav-subbtn.is-current');
-          const head = group.querySelector(".dashboard-system-btn");
-          if (head) head.classList.toggle("active", hit);
-          if (hit) {
-            group.classList.add("is-open");
-            if (head) head.setAttribute("aria-expanded", "true");
-          }
-        });
-        document.getElementById("dashboardOpenHome")?.classList.toggle("active", key === "dashboard");
-        document.getElementById("dashboardOpenRemocao")?.classList.toggle("active", key === "remocao");
-        document.getElementById("dashboardOpenBi")?.classList.toggle("active", key === "bi");
+        if (key) persistNavKey(key);
+        const tabHost = document.querySelector(
+          "#viewPatio:not(.hidden) #patioSubnav, #viewLista:not(.hidden) #listaSubnav, #viewParceiros:not(.hidden) #partnerSubnav, #viewConfiguracoes:not(.hidden) #configSubnav, #viewRemocao:not(.hidden) .ag-module-tabs, #viewFinanceiro:not(.hidden) .fin-est-tabs"
+        );
+        tabHost?.querySelector("button.active, button.is-active")?.scrollIntoView({ inline: "nearest", block: "nearest" });
       }
       window.syncAgSideNav = syncAgSideNav;
+      window.agNavigate = agNavigate;
 
       let appInitPromise = null;
       let appInitUserId = null;
@@ -19495,7 +19569,9 @@
             appLaunchConfigConsumed = true;
             applyAppLaunchConfig(pendingLaunch);
           } else if (!alreadyInApp && !pendingLaunch && !navigationChosenByUser) {
-            openDefaultHomeView();
+            const savedNav = typeof readPersistedNavKey === "function" ? readPersistedNavKey() : "";
+            if (savedNav && typeof agNavigate === "function") agNavigate(savedNav);
+            else openDefaultHomeView();
           }
         } finally {
           showAppBootstrapping = false;
@@ -19510,19 +19586,21 @@
             url.searchParams.has("view") ||
             url.searchParams.has("fin") ||
             url.searchParams.has("patio") ||
+            url.searchParams.has("nav") ||
             url.searchParams.has("embed");
           if (!hasLaunch) return null;
           const cfg = {
             view: url.searchParams.get("view"),
             fin: url.searchParams.get("fin"),
             patio: url.searchParams.get("patio"),
+            nav: url.searchParams.get("nav"),
           };
           url.searchParams.delete("view");
           url.searchParams.delete("fin");
           url.searchParams.delete("patio");
           url.searchParams.delete("embed");
           history.replaceState(null, "", url.pathname + url.search + url.hash);
-          if (!cfg.view && !cfg.fin && !cfg.patio) return null;
+          if (!cfg.view && !cfg.fin && !cfg.patio && !cfg.nav) return null;
           capturedAppLaunchConfig = cfg;
           return cfg;
         } catch (e) {
@@ -19538,6 +19616,16 @@
         if (isVistoriador) {
           showMainView("patio");
           setPatioView("vistoria");
+          return;
+        }
+        if (cfg && cfg.nav && typeof agNavigate === "function") {
+          const nav = String(cfg.nav);
+          if ((isVisualizador || isGestorPista) && (nav === "financeiro" || nav.indexOf("fin:") === 0 || nav === "configuracoes" || nav.indexOf("config:") === 0)) {
+            showMainView("patio");
+            setPatioView("no_patio");
+            return;
+          }
+          agNavigate(nav);
           return;
         }
         if ((isVisualizador || isGestorPista) && (cfg.view === "financeiro" || cfg.fin || isViewerForbiddenView(cfg.view))) {
@@ -35949,7 +36037,7 @@ ${body}
           views[view].classList.add("air-open");
         }
         if (view === "configuracoes") {
-          setConfigSubview("dados");
+          setConfigSubview(currentConfigSubview || "dados");
           refreshConfigUsuariosPanel();
         }
         if (view === "financeiro") {

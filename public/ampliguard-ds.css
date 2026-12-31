@@ -2340,13 +2340,7 @@ body.auth-screen-active .auth-screen__foot {
   }
 }
 
-/* Menu lateral único: gaveta recolhida, submenus e sem abas repetidas no topo. */
-#viewPatio #patioSubnav.patio-nav-inline,
-#viewPatio .patio-nav-inline,
-#patioSubnav,
-#listaSubnav,
-#partnerSubnav,
-#configSubnav,
+/* Subabas ficam no topo do módulo. O menu lateral mostra só os módulos. */
 #caixaOpFiltros,
 .config-module-ribbon {
   display: none !important;
@@ -2408,32 +2402,8 @@ body:not(.auth-screen-active) header {
   display: none !important;
 }
 
-#dashboardSystemEntry .ag-nav-group > .dashboard-system-btn::after {
-  content: "";
-  width: 7px;
-  height: 7px;
-  margin-left: auto;
-  border-right: 1.6px solid currentColor;
-  border-bottom: 1.6px solid currentColor;
-  transform: rotate(45deg) translateY(-2px);
-  opacity: 0.7;
-  flex: 0 0 auto;
-}
-
-#dashboardSystemEntry .ag-nav-group.is-open > .dashboard-system-btn::after {
-  transform: rotate(-135deg) translateY(-2px);
-}
-
 #dashboardSystemEntry .ag-nav-sub {
-  display: none;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0 0 6px;
-  padding: 2px 0 4px 28px;
-}
-
-#dashboardSystemEntry .ag-nav-group.is-open > .ag-nav-sub {
-  display: flex;
+  display: none !important;
 }
 
 #dashboardSystemEntry .ag-nav-subbtn {
@@ -2555,5 +2525,84 @@ body:not(.auth-screen-active):has(#viewDashboard:not(.hidden)) #dashboardOpenHom
 html body:not(.auth-screen-active):not(.ag-nav-collapsed) #dashboardSystemEntry {
   transform: none !important;
   pointer-events: auto;
+}
+
+body:not(.auth-screen-active):has(#viewRemocao:not(.hidden)) #dashboardOpenRemocao {
+  background: #e7f2eb !important;
+  color: #0f3d2e !important;
+  box-shadow: inset 3px 0 0 #0f3d2e !important;
+  border-color: transparent !important;
+}
+
+/* Abas do módulo no padrão visual do Financeiro (.fin-est-tabs). */
+:is(#patioSubnav, #listaSubnav, #partnerSubnav, #configSubnav, #escritoriosSubnav, #partnerEntitySubnav, #viewRemocao .ag-module-tabs) {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 6px !important;
+  width: fit-content !important;
+  max-width: 100% !important;
+  margin: 12px 0 14px !important;
+  padding: 4px !important;
+  background: #e8eef3 !important;
+  border: 0 !important;
+  border-radius: 14px !important;
+  box-shadow: none !important;
+  overflow-x: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+:is(#patioSubnav, #listaSubnav, #partnerSubnav, #configSubnav, #escritoriosSubnav, #partnerEntitySubnav, #viewRemocao .ag-module-tabs) button {
+  flex: 0 0 auto !important;
+  min-width: 0 !important;
+  min-height: 40px !important;
+  margin: 0 !important;
+  padding: 8px 14px !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  color: #3d4d5c !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+  white-space: nowrap !important;
+}
+
+:is(#patioSubnav, #listaSubnav, #partnerSubnav, #configSubnav, #escritoriosSubnav, #partnerEntitySubnav, #viewRemocao .ag-module-tabs) button.active,
+:is(#patioSubnav, #listaSubnav, #partnerSubnav, #configSubnav, #escritoriosSubnav, #partnerEntitySubnav, #viewRemocao .ag-module-tabs) button.is-active {
+  background: #fff !important;
+  color: #0b1f3a !important;
+  box-shadow: 0 1px 3px rgba(15, 39, 68, 0.08) !important;
+}
+
+:is(#patioSubnav, #listaSubnav, #partnerSubnav, #configSubnav, #escritoriosSubnav, #partnerEntitySubnav, #viewRemocao .ag-module-tabs) button.hidden,
+:is(#patioSubnav, #listaSubnav, #partnerSubnav, #configSubnav, #escritoriosSubnav, #partnerEntitySubnav) button[hidden] {
+  display: none !important;
+}
+
+:is(#patioSubnav, #listaSubnav, #partnerSubnav, #configSubnav, #escritoriosSubnav, #partnerEntitySubnav).hidden,
+:is(#patioSubnav, #listaSubnav, #partnerSubnav, #configSubnav, #escritoriosSubnav, #partnerEntitySubnav)[hidden] {
+  display: none !important;
+}
+
+#viewPatio .patio-toolbar-text {
+  width: 100%;
+}
+
+#viewPatio #patioSubnav.patio-nav-inline,
+#viewPatio #patioSubnav {
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+}
+
+@media (max-width: 900px) {
+  :is(#patioSubnav, #listaSubnav, #partnerSubnav, #configSubnav, #escritoriosSubnav, #partnerEntitySubnav, #viewRemocao .ag-module-tabs) {
+    width: 100% !important;
+  }
+}
+
+@media (max-width: 640px) {
+  :is(#patioSubnav, #listaSubnav, #partnerSubnav, #configSubnav, #escritoriosSubnav, #partnerEntitySubnav, #viewRemocao .ag-module-tabs) button {
+    min-height: 44px !important;
+  }
 }
 

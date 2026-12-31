@@ -385,7 +385,7 @@
 
   function tabs(active) {
     return (
-      '<div class="subnav" style="margin-bottom:14px">' +
+      '<div class="subnav ag-module-tabs" role="tablist" aria-label="Remoção" style="margin-bottom:14px">' +
       '<button type="button" data-rem-action="tab-lista"' + (active === "lista" ? ' class="active"' : "") + ">Serviços</button>" +
       '<button type="button" data-rem-action="tab-descricao"' + (active === "descricao" ? ' class="active"' : "") + ">Gerador de texto</button>" +
       '<button type="button" data-rem-action="tab-fiscal"' + (active === "fiscal" ? ' class="active"' : "") + ">Dados fiscais</button>" +
