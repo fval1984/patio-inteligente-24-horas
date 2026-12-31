@@ -11480,7 +11480,7 @@
     <script src="/finance-restore-settled-plan.js?v=20260818restore7"></script>
     <script src="/caderneta-situacao.js?v=20261222fin1"></script>
     <script src="/ficha-consulta-painel.js?v=20261201ficha3"></script>
-    <script src="/finance-module.js?v=20261231fat1"></script>
+    <script src="/finance-module.js?v=20261231dup1"></script>
     <script src="/acerto-parcial.js?v=20261202pgparcial1"></script>
     <script src="/finance-notas-transporte.js?v=20261111nt1"></script>
     <script src="/payment-receipt.js?v=20261005recibo10"></script>
@@ -11532,8 +11532,8 @@
     <script src="/vinculo-filtros.js?v=20261124per1"></script>
     <script src="/liberacao-financeiro.js?v=20261126entradas1"></script>
     <script src="/caixa-operacional.js?v=20261231fat1"></script>
-    <script src="/finance-estrutura-core.js?v=20261231desp1"></script>
-    <script src="/finance-estrutura.js?v=20261231desp1"></script>
+    <script src="/finance-estrutura-core.js?v=20261231dup1"></script>
+    <script src="/finance-estrutura.js?v=20261231dup1"></script>
     <script src="/parceiro-caderneta.js?v=20261117cad1"></script>
     <script src="/patio-extrato-service.js?v=20261105resumo2"></script>
     <script src="/patio-extrato-ui.js?v=20261124placa1"></script>
@@ -12188,6 +12188,7 @@
           patio_liberado_financeiro: true,
         };
         let { error } = await runSupabaseWrite(() => supabase.from("receivables").insert(payload));
+        if (error && financeUniqueViolation(error)) return { error: null, skipped: true };
         if (error && supabaseSchemaColumnError(error)) {
           const fallback = { ...payload };
           delete fallback.patio_liberado_financeiro;
@@ -13411,6 +13412,37 @@
         return fb;
       }
 
+      function financeUniqueViolation(error) {
+        return /duplicate key|unique constraint|23505/i.test(String(error?.message || error?.code || ""));
+      }
+
+      async function buscarDespesaFixaExistente(payload) {
+        const uid = payload?.user_id || effectiveUserId();
+        if (!uid || !payload?.data_vencimento) return null;
+        const desc = String(payload.descricao || "")
+          .replace(/\[\[finmeta:.*?\]\]\s*/g, "")
+          .trim()
+          .toLowerCase();
+        const { data, error } = await supabase
+          .from("payables")
+          .select("id,descricao,valor,data_vencimento,cancelado,tipo")
+          .eq("user_id", uid)
+          .eq("data_vencimento", payload.data_vencimento)
+          .eq("valor", Number(payload.valor || 0))
+          .eq("cancelado", false)
+          .limit(20);
+        if (error || !data) return null;
+        return (
+          data.find((row) => {
+            const atual = String(row.descricao || "")
+              .replace(/\[\[finmeta:.*?\]\]\s*/g, "")
+              .trim()
+              .toLowerCase();
+            return atual === desc;
+          }) || null
+        );
+      }
+
       async function insertPayableWithSchemaFallback(payload) {
         let current = { ...payload };
         let lastError = null;
@@ -13420,6 +13452,11 @@
           );
           if (!error) return { data, error: null };
           lastError = error;
+          if (/duplicate key|unique constraint|23505/i.test(String(error.message || error.code || ""))) {
+            const existente = await buscarDespesaFixaExistente(current);
+            if (existente) return { data: existente, error: null };
+            return { data: null, error };
+          }
           if (!supabaseSchemaColumnError(error)) return { data: null, error };
           const missing = supabaseMissingColumnFromError(error);
           if (missing && !PAYABLES_REQUIRED_INSERT_COLS.has(missing) && Object.prototype.hasOwnProperty.call(current, missing)) {
@@ -13977,6 +14014,7 @@
               cancelado: false,
             };
             const { data, error } = await insertPayableWithSchemaFallback(payload);
+            if (error && financeUniqueViolation(error)) continue;
             if (error) return { created, error: error.message || "Não foi possível gerar a despesa fixa." };
             created += 1;
             state.payables = [...(state.payables || []), { ...payload, id: data?.id || `tmp-${item.ym}-${created}` }];
@@ -15237,6 +15275,25 @@
               receivableId = res.data.id;
               recErr = null;
               break;
+            }
+            if (res.error && financeUniqueViolation(res.error)) {
+              const { data: existente } = await supabase
+                .from("receivables")
+                .select("id")
+                .eq("user_id", uid)
+                .eq("vehicle_id", vehicleId)
+                .eq("period_start", insertBase.period_start)
+                .eq("period_end", insertBase.period_end)
+                .eq("valor", insertBase.valor)
+                .eq("cancelado", false)
+                .order("created_at", { ascending: true })
+                .limit(1)
+                .maybeSingle();
+              if (existente?.id) {
+                receivableId = existente.id;
+                recErr = null;
+                break;
+              }
             }
             recErr = res.error;
             const msg = res.error?.message || "";
@@ -31700,12 +31757,33 @@ ${body}
             forma_pagamento: forma,
             aprovado_caixa: true,
             excluir_do_saldo: false,
+            origem_chave: `caixa-caderneta-${preparados.map((p) => p.rec.id).sort().join(",")}-${Number(totalCaixa).toFixed(2)}-${String(dataMov).slice(0, 10)}`,
           };
-          let cash = await runSupabaseWrite(() => supabase.from("cash_movements").insert(base).select("id").single());
-          if (cash.error) {
+          const { data: caixaExistente } = await supabase
+            .from("cash_movements")
+            .select("id")
+            .eq("user_id", uid)
+            .eq("origem_chave", base.origem_chave)
+            .limit(1)
+            .maybeSingle();
+          let cash = caixaExistente?.id
+            ? { data: caixaExistente, error: null }
+            : await runSupabaseWrite(() => supabase.from("cash_movements").insert(base).select("id").single());
+          if (cash.error && financeUniqueViolation(cash.error)) {
+            const { data: repetido } = await supabase
+              .from("cash_movements")
+              .select("id")
+              .eq("user_id", uid)
+              .eq("origem_chave", base.origem_chave)
+              .limit(1)
+              .maybeSingle();
+            if (repetido?.id) cash = { data: repetido, error: null };
+          }
+          if (cash.error && !financeUniqueViolation(cash.error)) {
             const lean = { ...base, conta_id: preparados[0].rec.id };
             delete lean.aprovado_caixa;
             delete lean.excluir_do_saldo;
+            delete lean.origem_chave;
             cash = await runSupabaseWrite(() => supabase.from("cash_movements").insert(lean).select("id").single());
           }
           if (cash.error) {
@@ -32185,7 +32263,7 @@ ${body}
       async function findExistingReceivableCashMovement(receivableId, uid, opts = {}) {
         if (!receivableId || !uid) return null;
         const selects = [
-          "id,valor,data_movimento,forma_pagamento,tipo_conta,conta_id,aprovado_caixa,excluir_do_saldo,descricao,created_at",
+          "id,valor,data_movimento,forma_pagamento,tipo_conta,conta_id,aprovado_caixa,excluir_do_saldo,estornado,descricao,created_at",
           "id,valor,data_movimento,forma_pagamento,tipo_conta,conta_id,excluir_do_saldo,descricao,created_at",
           "id,valor,data_movimento,forma_pagamento,tipo_conta,conta_id,descricao,created_at",
           "id,valor,data_movimento,forma_pagamento,tipo_conta,conta_id",
@@ -32197,14 +32275,14 @@ ${body}
             .select(sel)
             .eq("user_id", uid)
             .eq("conta_id", receivableId)
-            .limit(10);
+            .limit(50);
           if (!error && data?.length) {
             linked = data;
             break;
           }
           if (error && !supabaseSchemaColumnError(error)) break;
         }
-        const entradas = (linked || []).filter((m) => cashMovIsEntradaTipoLocal(m.tipo_conta));
+        const entradas = (linked || []).filter((m) => cashMovIsEntradaTipoLocal(m.tipo_conta) && m.estornado !== true);
         if (!entradas.length) return null;
         if (opts.forApprovedPayment) {
           return entradas.find((m) => !cashMovIsLegacyNeutralizedLocal(m)) || null;
@@ -32285,6 +32363,7 @@ ${body}
           descricao: descricaoComFlags,
           data_movimento: dataMov,
           forma_pagamento: formaPagamento,
+          origem_chave: `caixa-receber-${receivableId}-${Number(valor).toFixed(2)}-${String(dataMov).slice(0, 10)}`,
           ...cashFlags,
         };
         const payloadVariants = [
@@ -32299,6 +32378,11 @@ ${body}
             const p = { ...basePayload, data_movimento: isoMov };
             delete p.forma_pagamento;
             delete p.descricao;
+            return p;
+          })(),
+          (() => {
+            const p = { ...basePayload, data_movimento: isoMov };
+            delete p.origem_chave;
             return p;
           })(),
           { user_id: uid, tipo_conta: "RECEBER", conta_id: receivableId, valor, data_movimento: isoMov },
@@ -32340,31 +32424,14 @@ ${body}
           }
         }
 
-        if (lastError && /duplicate key|unique constraint|23505/i.test(String(lastError.message || ""))) {
+        if (lastError && financeUniqueViolation(lastError)) {
           const fresh = await findExistingReceivableCashMovement(receivableId, uid, {
             forApprovedPayment: aprovadoCaixa === true,
           });
-          const retry = await writePayload(
-            {
-              user_id: uid,
-              tipo_conta: fresh?.tipo_conta || "RECEBER",
-              conta_id: receivableId,
-              valor,
-              data_movimento: isoMov,
-              descricao,
-              forma_pagamento: formaPagamento,
-            },
-            fresh
-          );
-          if (!retry.error) {
+          if (fresh) {
             await loadCash();
-            const verified = await findExistingReceivableCashMovement(receivableId, uid, {
-              forApprovedPayment: aprovadoCaixa === true,
-            });
-            if (verified) return { data: verified, error: null };
-            return { data: { conta_id: receivableId, valor, data_movimento: dataMov }, error: null };
+            return { data: fresh, error: null };
           }
-          lastError = retry.error;
         }
 
         const stillThere = await findExistingReceivableCashMovement(receivableId, uid, {
@@ -32424,7 +32491,7 @@ ${body}
       async function findExistingPayableCashMovement(payableId, uid, opts = {}) {
         if (!payableId || !uid) return null;
         const selects = [
-          "id,valor,data_movimento,forma_pagamento,tipo_conta,conta_id,aprovado_caixa,excluir_do_saldo,descricao,created_at",
+          "id,valor,data_movimento,forma_pagamento,tipo_conta,conta_id,aprovado_caixa,excluir_do_saldo,estornado,descricao,created_at",
           "id,valor,data_movimento,forma_pagamento,tipo_conta,conta_id,excluir_do_saldo,descricao,created_at",
           "id,valor,data_movimento,forma_pagamento,tipo_conta,conta_id,descricao,created_at",
           "id,valor,data_movimento,forma_pagamento,tipo_conta,conta_id",
@@ -32436,14 +32503,14 @@ ${body}
             .select(sel)
             .eq("user_id", uid)
             .eq("conta_id", payableId)
-            .limit(10);
+            .limit(50);
           if (!error && data?.length) {
             linked = data;
             break;
           }
           if (error && !supabaseSchemaColumnError(error)) break;
         }
-        const saidas = (linked || []).filter((m) => payableCashMovIsSaida(m));
+        const saidas = (linked || []).filter((m) => payableCashMovIsSaida(m) && m.estornado !== true);
         if (!saidas.length) return null;
         if (opts.forApprovedPayment) {
           return saidas.find((m) => !cashMovIsLegacyNeutralizedLocal(m)) || null;
@@ -32493,6 +32560,7 @@ ${body}
           descricao: descricaoComFlags,
           data_movimento: dataMov,
           forma_pagamento: formaPagamento,
+          origem_chave: `caixa-pagar-${payableId}-${Number(valor).toFixed(2)}-${String(dataMov).slice(0, 10)}`,
           ...cashFlags,
         };
         const payloadVariants = [
@@ -32501,6 +32569,11 @@ ${body}
           (() => {
             const p = { ...basePayload, data_movimento: isoMov };
             delete p.forma_pagamento;
+            return p;
+          })(),
+          (() => {
+            const p = { ...basePayload, data_movimento: isoMov };
+            delete p.origem_chave;
             return p;
           })(),
           { user_id: uid, tipo_conta: "SAIDA", conta_id: payableId, valor, descricao: descricaoComFlags, data_movimento: dataMov, ...cashFlags },
@@ -32536,6 +32609,16 @@ ${body}
             )
           ) {
             break;
+          }
+        }
+
+        if (lastError && financeUniqueViolation(lastError)) {
+          const fresh = await findExistingPayableCashMovement(payableId, uid, {
+            forApprovedPayment: aprovadoOperacional === true,
+          });
+          if (fresh) {
+            await loadCash();
+            return { data: fresh, error: null };
           }
         }
 

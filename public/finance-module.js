@@ -2098,7 +2098,7 @@
         ? window.receivableIsManualControleReceitas
         : () => false;
     let list = (state.receivables || []).filter(
-      (r) => isContaReceber(r) && !financeReceivableJaRecebido(r)
+      (r) => !r.cancelado && isContaReceber(r) && !financeReceivableJaRecebido(r)
     );
     const plateNorm = financeNormalizePlate(financeFilterReceberPlaca);
     const rppId = (financeFilterReceberRppId || "").trim();
@@ -2764,7 +2764,7 @@
 
   function financeContasPagarList(opts = {}) {
     const usarPeriodo = opts.periodo !== false;
-    let list = (state.payables || []).filter((p) => financeIsManualPayable(p));
+    let list = (state.payables || []).filter((p) => !p.cancelado && financeIsManualPayable(p));
     const q = finPagarBusca.trim().toLowerCase();
     if (q) {
       list = list.filter((p) => {

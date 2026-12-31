@@ -979,6 +979,10 @@
     const userId = uid();
     const client = sb();
     if (!userId || !client) return;
+    if (onSubmit._busy) return;
+    onSubmit._busy = true;
+    const confirmar = form.querySelector('button[type="submit"]');
+    if (confirmar) confirmar.disabled = true;
     try {
       if (acao === "receber") {
         await rpc("finance_registrar_recebimento", {
@@ -1092,7 +1096,7 @@
           p_valor: saldo,
           p_data: form.data.value,
           p_conta_financeira_id: ui.contaId || null,
-          p_chave: chave(),
+          p_chave: "receber-" + item.id + "-" + form.data.value + "-" + saldo,
           p_descricao: "Recebimento · " + rppDe(item, veiculoDe(item.vehicle_id)),
         });
       } else if (acao === "confirmar-pagar-lote") {
@@ -1109,7 +1113,7 @@
             p_valor: saldo,
             p_data: form.data.value,
             p_conta_financeira_id: ui.contaId || null,
-            p_chave: chave(),
+            p_chave: "pagar-" + atual.id + "-" + form.data.value + "-" + saldo,
             p_descricao: "Pagamento · " + (core.textoLimpo(atual.descricao) || atual.fornecedor || "Despesa"),
           });
         }
@@ -1208,6 +1212,9 @@
       await recarregar();
     } catch (err) {
       alert(err.message || String(err));
+    } finally {
+      onSubmit._busy = false;
+      if (confirmar) confirmar.disabled = false;
     }
   }
 
