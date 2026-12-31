@@ -28,6 +28,7 @@
     fornecedor: "",
     categoria: "",
     tipoCaixa: "todos",
+    receberMesAtivo: false,
     filtrosAbertos: false,
     carregando: false,
     aviso: null,
@@ -151,10 +152,15 @@
     ui.caixaMes = ym;
   }
 
+  function ativarFiltroMesReceber() {
+    if (ui.vista === "receber") ui.receberMesAtivo = true;
+  }
+
   function mudarMes(delta) {
     const [y, m] = mesDaTela().split("-").map(Number);
     const dt = new Date(y, m - 1 + delta, 1);
     gravarMes(`${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`);
+    ativarFiltroMesReceber();
     ui.loteReceber.clear();
   }
 
@@ -206,6 +212,7 @@
     ui.tipoCaixa = "todos";
     ui.custom = { de: "", ate: "" };
     ui.periodo = "mes";
+    ui.receberMesAtivo = false;
   }
 
   function linhasLoteReceber() {
@@ -541,11 +548,18 @@
       .sort((a, b) => String(dataFaturamentoDe(b)).localeCompare(String(dataFaturamentoDe(a))));
   }
 
+  function listaReceberBase() {
+    const rows = cobrancasFaturadas().sort((a, b) => String(dataFaturamentoDe(b)).localeCompare(String(dataFaturamentoDe(a))));
+    if (!ui.receberMesAtivo) return rows;
+    const mes = mesReceber();
+    return rows.filter((r) => dataFaturamentoDe(r).slice(0, 7) === mes);
+  }
+
   function listaReceber() {
     const api = sit();
     const q = ui.busca.trim().toLowerCase();
     const status = ui.situacao === "todos" ? "pendentes" : ui.situacao;
-    return listaReceberDoMes().filter((r) => {
+    return listaReceberBase().filter((r) => {
       const v = veiculoDe(r.vehicle_id);
       const rotulo = rotuloReceberTela(r);
       if (status === "pendentes" && !(api && api.saldo(r) > 0.009)) return false;
@@ -590,9 +604,10 @@
     const pendentes = abertas.length;
     const idsExibidos = rows.filter((r) => api && api.saldo(r) > 0.009).map((r) => String(r.id));
     const todosMarcados = idsExibidos.length > 0 && idsExibidos.every((id) => ui.loteReceber.has(id));
-    const clientes = doMes.map((r) => clienteDe(r));
-    const rpps = doMes.map((r) => rppDe(r, veiculoDe(r.vehicle_id)));
-    const placas = doMes.map((r) => {
+    const baseFiltro = listaReceberBase();
+    const clientes = baseFiltro.map((r) => clienteDe(r));
+    const rpps = baseFiltro.map((r) => rppDe(r, veiculoDe(r.vehicle_id)));
+    const placas = baseFiltro.map((r) => {
       const v = veiculoDe(r.vehicle_id);
       return (v && v.placa) || "";
     });
@@ -612,6 +627,11 @@
         <div class="fin-mini-kpi"><span>Faturado no mês</span><strong>${esc(core.money(faturadoMes))}</strong></div>
         <div class="fin-mini-kpi is-wait"><span>Pendentes</span><strong>${esc(String(pendentes))}</strong></div>
       </div>
+      <div class="fin-est-note">${
+        ui.receberMesAtivo
+          ? `Lista filtrada por ${esc(rotuloMes(mes))}. O cartão continua com o total faturado ainda não recebido, de todos os meses.`
+          : "Lista com todas as cobranças faturadas ainda não recebidas, de todos os meses. O mês do cabeçalho filtra a lista quando for alterado."
+      }${ui.receberMesAtivo ? ` <button type="button" data-est-todos-meses="1">Todos os meses</button>` : ""}</div>
       <div class="fin-filter-panel" ${ui.filtrosAbertos ? "" : "hidden"}>
         <div class="fin-est-toolbar">
           <input type="search" data-est-busca placeholder="Pesquisar cliente, RPP, placa ou veículo" value="${esc(ui.busca)}">
@@ -629,7 +649,7 @@
       </div>
       ${resumoLoteReceber()}
       <div class="fin-est-table-wrap fin-table-desktop"><table class="fin-est-table fin-est-fluxo fin-est-fluxo-receber"><thead><tr>
-        <th><input type="checkbox" data-receber-sel-todos ${todosMarcados ? "checked" : ""} aria-label="Marcar ou desmarcar as cobranças deste mês"></th>
+        <th><input type="checkbox" data-receber-sel-todos ${todosMarcados ? "checked" : ""} aria-label="Marcar ou desmarcar as cobranças desta lista"></th>
         <th>Faturamento</th><th>Vencimento</th><th>RPP</th><th>Veículo e placa</th><th>Cliente/responsável</th><th class="fin-num">Valor</th><th>Situação</th><th>Ações</th>
       </tr></thead><tbody>
       ${
@@ -1230,7 +1250,7 @@
     const resultado = core.round(resumo.entradas - resumo.saidas);
     const cards = [
       ["saldo", "caixa", "Saldo em Caixa", saldo, "Somente entradas e saídas realizadas", saldo < 0 ? "Saldo negativo" : "Dinheiro disponível", ""],
-      ["a_receber", "receber", "Contas a Receber", aReceber, `${abertas.length} pendente(s)`, receberVencido > 0 ? `${core.money(receberVencido)} vencido` : "Nada vencido", receberVencido > 0 ? "is-late" : "is-wait"],
+      ["a_receber", "receber", "Contas a Receber", aReceber, `${abertas.length} faturada(s) ainda não recebida(s), todos os meses`, receberVencido > 0 ? `${core.money(receberVencido)} vencido` : "Nada vencido", receberVencido > 0 ? "is-late" : "is-wait"],
       ["desp_pagar", "pagar", "Contas a Pagar", pagar.geral, "Despesas pendentes do mês atual e anteriores", pagar.atraso > 0 ? `${core.money(pagar.atraso)} vencido` : "Nada vencido", pagar.atraso > 0 ? "is-late" : "is-wait"],
       ["resultado", "resultado", "Resultado do Mês", resultado, `${rotuloMes(mes)} · entradas menos saídas realizadas`, resultado < 0 ? "Mês negativo" : "Mês positivo", resultado < 0 ? "is-out" : "is-in"],
     ];
@@ -1875,6 +1895,11 @@
       render();
       return;
     }
+    if (t.dataset.estTodosMeses) {
+      ui.receberMesAtivo = false;
+      render();
+      return;
+    }
     if (t.dataset.estPeriodo) {
       ui.periodo = t.dataset.estPeriodo;
       render();
@@ -2202,11 +2227,13 @@
     }
     if (t.matches("[data-fluxo-ano]")) {
       gravarMes(`${t.value}-${mesDaTela().slice(5, 7)}`);
+      ativarFiltroMesReceber();
       if (ui.vista === "receber") ui.loteReceber.clear();
       render();
     }
     if (t.matches("[data-fluxo-mes-sel]")) {
       gravarMes(`${mesDaTela().slice(0, 4)}-${t.value}`);
+      ativarFiltroMesReceber();
       if (ui.vista === "receber") ui.loteReceber.clear();
       render();
     }
