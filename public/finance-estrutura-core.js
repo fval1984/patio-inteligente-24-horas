@@ -204,6 +204,17 @@
     return dia ? dataBr(dia) : "Data não registrada";
   }
 
+  function configDaSerie(configs, modelo) {
+    return configRecorrencia(configs, modelo);
+  }
+
+  function despesaBaixada(p) {
+    if (!p) return false;
+    if (String(p.status || "").toUpperCase() === "PAGO") return true;
+    if (valorPago(p) > 0.009) return true;
+    return !!ymd(p.data_pagamento);
+  }
+
   function chaveSerieDespesaFixa(p) {
     if (p && p.serie_recorrencia_id) return "serie|" + String(p.serie_recorrencia_id);
     const desc = textoLimpo(p && p.descricao)
@@ -248,7 +259,22 @@
     return { mesAtual, atraso, geral };
   }
 
-  function planoGeracaoDespesasFixas(payables, ymAtual) {
+  function configRecorrencia(configs, modelo) {
+    const id = modelo && modelo.serie_recorrencia_id;
+    if (!id) return null;
+    return (configs || []).find((c) => c && String(c.id) === String(id)) || null;
+  }
+
+  function vencimentoNoDia(valor, dia) {
+    const base = ymd(valor);
+    if (!base) return "";
+    const [y, m] = base.split("-").map(Number);
+    const ultimo = new Date(y, m, 0).getDate();
+    const escolhido = Math.min(Math.max(1, Number(dia) || Number(base.slice(8, 10)) || 1), ultimo);
+    return `${base.slice(0, 7)}-${String(escolhido).padStart(2, "0")}`;
+  }
+
+  function planoGeracaoDespesasFixas(payables, ymAtual, configs) {
     const atual = ymAtual || mesAtualLocal();
     const series = new Map();
     const vencimentosExistentes = new Map();
@@ -264,7 +290,10 @@
     });
     const plano = [];
     series.forEach((records, key) => {
-      const recorrencia = records.map(recorrenciaDespesa).find(Boolean) || "";
+      const amostra = records[records.length - 1];
+      const config = configDaSerie(configs, amostra);
+      if (config && config.ativo === false) return;
+      const recorrencia = (config && recorrenciaDespesa(config)) || records.map(recorrenciaDespesa).find(Boolean) || "";
       if (!recorrencia) return;
       const comVenc = records
         .filter((p) => competenciaDespesa(p))
@@ -276,19 +305,26 @@
         const d = new Date(y, m - 2, 1);
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
       })();
-      const ativa = [...meses].some((mes) => mes === atual || mes === anterior || mes > atual);
+      const ativa = config ? config.ativo !== false : [...meses].some((mes) => mes === atual || mes === anterior || mes > atual);
       if (!ativa) return;
       const variosNoMes = recorrencia === "semanal" || recorrencia === "quinzenal";
       if (!variosNoMes && meses.has(atual)) return;
       const existentes = vencimentosExistentes.get(key) || new Set();
       const modelo =
         [...comVenc].reverse().find((p) => competenciaDespesa(p) <= atual) || comVenc[comVenc.length - 1];
-      let cursor = ymd(comVenc[0].data_vencimento);
+      let cursor = ymd((config && config.data_inicial) || comVenc[0].data_vencimento);
+      if (config && config.dia_vencimento && recorrencia !== "semanal" && recorrencia !== "quinzenal") {
+        cursor = vencimentoNoDia(cursor, config.dia_vencimento);
+      }
+      const inicio = ymd(config && config.data_inicial);
+      const fim = ymd(config && config.data_final);
       let passos = 0;
       while (cursor && cursor.slice(0, 7) <= atual && passos < 240) {
         passos += 1;
-        if (cursor.slice(0, 7) === atual && !existentes.has(cursor)) {
-          plano.push({ modelo, ym: atual, vencimento: cursor, recorrencia });
+        const dentroInicio = !inicio || cursor >= inicio;
+        const dentroFim = !fim || cursor <= fim;
+        if (cursor.slice(0, 7) === atual && dentroInicio && dentroFim && !existentes.has(cursor)) {
+          plano.push({ modelo, ym: atual, vencimento: cursor, recorrencia, config: config || null });
           existentes.add(cursor);
         }
         const seguinte = proximoVencimentoRecorrente(cursor, recorrencia);
@@ -510,6 +546,9 @@
     despesaFixaFutura,
     despesaVisivelContasPagar,
     indicadoresContasPagar,
+    configDaSerie,
+    despesaBaixada,
+    vencimentoNoDia,
     planoGeracaoDespesasFixas,
     movimentoRealizado,
     ehEntrada,

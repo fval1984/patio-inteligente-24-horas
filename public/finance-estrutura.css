@@ -117,6 +117,15 @@
   min-height: 36px;
 }
 
+.fin-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  min-width: 36px;
+  padding: 0 !important;
+}
+
 .fin-bank-tools {
   justify-content: flex-end;
 }

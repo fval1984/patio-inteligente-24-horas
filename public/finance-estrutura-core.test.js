@@ -114,6 +114,18 @@ const serieCompleta = [
   { tipo: "RECORRENTE", status: "EM_ABERTO", valor: 100, valor_pago: 0, data_vencimento: "2027-01-10", descricao: "Aluguel 106", recorrencia: "mensal" },
 ];
 assert.strictEqual(api.planoGeracaoDespesasFixas(serieCompleta, "2026-12").length, 0);
+const serieInativa = [
+  { tipo: "RECORRENTE", status: "PAGO", valor: 50, valor_pago: 50, data_vencimento: "2026-11-20", descricao: "Internet", recorrencia: "mensal", serie_recorrencia_id: "s2" },
+];
+assert.strictEqual(api.planoGeracaoDespesasFixas(serieInativa, "2026-12", [{ id: "s2", ativo: false, recorrencia: "mensal" }]).length, 0);
+const serieExcluida = [
+  { tipo: "RECORRENTE", status: "EM_ABERTO", valor: 50, valor_pago: 0, data_vencimento: "2026-11-20", descricao: "Internet", recorrencia: "mensal", serie_recorrencia_id: "s3" },
+  { tipo: "RECORRENTE", status: "EM_ABERTO", valor: 50, valor_pago: 0, data_vencimento: "2026-12-20", descricao: "Internet", recorrencia: "mensal", serie_recorrencia_id: "s3", cancelado: true },
+];
+assert.strictEqual(api.planoGeracaoDespesasFixas(serieExcluida, "2026-12", [{ id: "s3", ativo: true, recorrencia: "mensal", dia_vencimento: 20, data_inicial: "2026-11-20" }]).length, 0);
+assert.strictEqual(api.despesaBaixada({ status: "PAGO", valor: 10, valor_pago: 10 }), true);
+assert.strictEqual(api.despesaBaixada({ status: "EM_ABERTO", valor: 10, valor_pago: 0 }), false);
+assert.strictEqual(api.vencimentoNoDia("2026-02-10", 31), "2026-02-28");
 
 const patio = api.diariasAcumuladas(
   [{ status: "NO_PATIO", valor_diaria: 50, data_entrada: "2026-12-20T12:00:00" }],

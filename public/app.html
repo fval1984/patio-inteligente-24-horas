@@ -7993,7 +7993,7 @@
     <link rel="stylesheet" href="/cobranca-module.css?v=20261116vis1" />
     <link rel="stylesheet" href="/remocao.css?v=20261221ger3" />
     <link rel="stylesheet" href="/caixa-operacional.css?v=20261126entradas1" />
-    <link rel="stylesheet" href="/finance-estrutura.css?v=20261231pag1" />
+    <link rel="stylesheet" href="/finance-estrutura.css?v=20261231pag2" />
   </head>
   <body class="auth-screen-active">
     <noscript>
@@ -11532,8 +11532,8 @@
     <script src="/vinculo-filtros.js?v=20261124per1"></script>
     <script src="/liberacao-financeiro.js?v=20261126entradas1"></script>
     <script src="/caixa-operacional.js?v=20261231fat1"></script>
-    <script src="/finance-estrutura-core.js?v=20261231pag1"></script>
-    <script src="/finance-estrutura.js?v=20261231pag1"></script>
+    <script src="/finance-estrutura-core.js?v=20261231pag2"></script>
+    <script src="/finance-estrutura.js?v=20261231pag2"></script>
     <script src="/parceiro-caderneta.js?v=20261117cad1"></script>
     <script src="/patio-extrato-service.js?v=20261105resumo2"></script>
     <script src="/patio-extrato-ui.js?v=20261124placa1"></script>
@@ -13990,9 +13990,16 @@
         ensureDespesasFixasAteMes._running = true;
         let created = 0;
         try {
-          const plano = core.planoGeracaoDespesasFixas(state.payables || [], targetYm || currentYearMonthLocal());
+          let configs = window.financeRecorrenciasPagar || [];
+          if (!configs.length && typeof supabase !== "undefined") {
+            const cfg = await supabase.from("payable_recorrencias").select("*").eq("user_id", effectiveUserId());
+            configs = cfg.data || [];
+            window.financeRecorrenciasPagar = configs;
+          }
+          const plano = core.planoGeracaoDespesasFixas(state.payables || [], targetYm || currentYearMonthLocal(), configs);
           for (const item of plano) {
             const modelo = item.modelo;
+            const config = item.config || null;
             const jaExiste = (state.payables || []).some((p) => {
               if (!p || !core.ehDespesaFixa(p)) return false;
               return core.chaveSerieDespesaFixa(p) === core.chaveSerieDespesaFixa(modelo) && core.ymd(p.data_vencimento) === item.vencimento;
@@ -14001,14 +14008,14 @@
             const payload = {
               user_id: effectiveUserId(),
               tipo: "RECORRENTE",
-              payable_category: modelo.payable_category || "OUTROS",
-              descricao: modelo.descricao || "",
-              valor: Number(modelo.valor || 0),
+              payable_category: (config && config.payable_category) || modelo.payable_category || "OUTROS",
+              descricao: (config && config.descricao) || modelo.descricao || "",
+              valor: Number((config && config.valor) || modelo.valor || 0),
               valor_pago: 0,
               data_vencimento: item.vencimento,
               data_lancamento: `${item.ym}-01`,
               status: "EM_ABERTO",
-              fornecedor: modelo.fornecedor || null,
+              fornecedor: (config && config.fornecedor) || modelo.fornecedor || null,
               centro_custo: modelo.centro_custo || null,
               observacoes: modelo.observacoes || null,
               recorrencia: item.recorrencia || core.recorrenciaDespesa(modelo) || null,
