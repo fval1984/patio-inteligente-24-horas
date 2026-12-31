@@ -666,6 +666,16 @@
         : false
     );
     const aFaturar = aguardando.reduce((s, r) => s + Number(r.valor || 0), 0);
+    let diariasHoje = 0;
+    let acumuladoPatio = 0;
+    vehicles.forEach((v) => {
+      if (vehicleStage(v) === "vrp") return;
+      const diaria = Number(v.valor_diaria || 0);
+      if (!(diaria > 0) || !v.data_entrada) return;
+      const entrada = String(v.data_entrada).slice(0, 10);
+      if (entrada && entrada <= today) diariasHoje += diaria;
+      acumuladoPatio += stayDays(v) * diaria;
+    });
     const open =
       typeof global.receivableIsContaReceberFinanceiro === "function"
         ? recs.filter((r) => global.receivableIsContaReceberFinanceiro(r))
@@ -709,6 +719,25 @@
       return s + Number(r.valor || 0);
     }, 0);
     const pixPend = (global.financePixUi && Array.isArray(global.financePixUi._cache) ? global.financePixUi._cache : []).length;
+    const aReceberTotal = open.reduce((s, r) => {
+      if (global.cadernetaSituacao && typeof global.cadernetaSituacao.saldo === "function") return s + Number(global.cadernetaSituacao.saldo(r) || 0);
+      return s + Math.max(0, Number(r.valor || 0) - Number(r.valor_recebido || 0));
+    }, 0);
+    const aPagarTotal = (data.payables || []).reduce((s, p) => {
+      if (p.cancelado) return s;
+      const pago = Number(p.valor_pago || 0) || (String(p.status || "").toUpperCase() === "PAGO" ? Number(p.valor || 0) : 0);
+      return s + Math.max(0, Number(p.valor || 0) - pago);
+    }, 0);
+    const saldoCaixa = cash.reduce((s, mov) => {
+      if (mov.estornado || mov.estorno_de || mov.excluir_do_saldo === true || mov.aprovado_caixa === false) return s;
+      const val = Number(mov.valor || 0);
+      if (!(val > 0)) return s;
+      const entrada =
+        typeof global.financeCashIsEntrada === "function"
+          ? global.financeCashIsEntrada(mov)
+          : String(mov.tipo_conta || mov.tipo || "").toUpperCase() === "RECEBER" || String(mov.tipo || "").toUpperCase() === "ENTRADA";
+      return s + (entrada ? val : -val);
+    }, 0);
 
     const prog = global.partnerProgram;
     const partners = (data.partners || []).filter((p) => {
@@ -753,7 +782,7 @@
       .slice(0, 8);
 
     const fmt = (n) => (hideMoney ? "—" : moneyFmt(ctx, n));
-    return { vnp, vsl, vsc, vrp, inToday, outToday, inMonth, outMonth, cChave, sChave, trancado, avgStay, hideMoney, aFaturar, aReceberVal, vencidoVal, recebidoMes, faturadoMes, dueSoon, pixPend, partners, partnerRows, fmt };
+    return { vnp, vsl, vsc, vrp, inToday, outToday, inMonth, outMonth, cChave, sChave, trancado, avgStay, hideMoney, aFaturar, aReceberVal, aReceberTotal, vencidoVal, recebidoMes, faturadoMes, dueSoon, pixPend, diariasHoje, acumuladoPatio, aPagarTotal, saldoCaixa, partners, partnerRows, fmt };
   }
 
   function amplipatioDashboardRender(data, ctx) {
@@ -928,11 +957,14 @@
             ? ""
             : `<h3 style="margin-top:22px">Gestão financeira</h3>
         <div class="cob-kpis ag-dash-kpis-5" role="group" aria-label="Indicadores financeiros">
-          ${cobKpi("financeiro:aguardando", "A faturar", b.fmt(b.aFaturar), "", "billing")}
-          ${cobKpi("financeiro:receber", "A receber", b.fmt(b.aReceberVal), "", "recv")}
+          ${cobKpi("patio:no_patio", "Veículos no pátio", b.vnp, "", "vehicle")}
+          ${cobKpi("patio:no_patio", "Diárias geradas no dia", b.fmt(b.diariasHoje), "", "billing")}
+          ${cobKpi("patio:no_patio", "Acumulado no pátio", b.fmt(b.acumuladoPatio), "", "stay")}
+          ${cobKpi("patio:aguardando_faturamento", "Aguardando faturamento", b.fmt(b.aFaturar), "", "billing")}
+          ${cobKpi("financeiro:receber", "Total a receber", b.fmt(b.aReceberTotal), "", "recv")}
+          ${cobKpi("financeiro:pagar", "Total a pagar", b.fmt(b.aPagarTotal), "", "late")}
           ${cobKpi("financeiro:caixa", "Recebido no mês", b.fmt(b.recebidoMes), "", "recv")}
-          ${cobKpi("financeiro:receber", "Cobranças vencidas", b.fmt(b.vencidoVal), "is-late", "late")}
-          ${cobKpi("financeiro:pix", "PIX a conciliar", b.pixPend, "", "billing")}
+          ${cobKpi("financeiro:caixa", "Saldo do Caixa", b.fmt(b.saldoCaixa), "", "recv")}
         </div>
         <article class="cob-card">
           <span class="cob-tipo">Últimos 6 meses</span>

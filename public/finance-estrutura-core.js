@@ -10,13 +10,9 @@
   "use strict";
 
   const ABAS = [
-    ["visao", "Visão geral"],
     ["receber", "Contas a receber"],
     ["pagar", "Contas a pagar"],
     ["caixa", "Caixa"],
-    ["conciliacao", "Conciliação bancária"],
-    ["relatorios", "Relatórios"],
-    ["config", "Configurações financeiras"],
   ];
 
   function round(n) {
@@ -296,9 +292,9 @@
   function mapearAba(view) {
     const v = String(view || "");
     const mapa = {
-      dashboard: "visao",
-      visao: "visao",
-      visao_geral: "visao",
+      dashboard: "receber",
+      visao: "receber",
+      visao_geral: "receber",
       receber: "receber",
       entradas: "receber",
       cobrancas: "receber",

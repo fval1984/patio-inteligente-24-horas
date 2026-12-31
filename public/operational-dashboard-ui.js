@@ -370,15 +370,51 @@
     } catch (err) {
       resumo = null;
     }
-    const valor = (n) => (resumo && typeof global.formatCurrency === "function" ? global.formatCurrency(n) : resumo ? Number(n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "—");
+    const valor = (n) => {
+      if (n == null || n === "" || Number.isNaN(Number(n))) return "—";
+      if (typeof global.formatCurrency === "function") return global.formatCurrency(n);
+      return Number(n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+    };
     const mes = resumo?.mes ? String(resumo.mes) : "mês atual";
     const card = (nav, nome, numero, nota) =>
       `<button type="button" class="cmd-ops-kpi cmd-ops-kpi--money" data-hub-nav="${nav}"><span>${nome}</span><strong>${esc(valor(numero), ctx)}</strong><small>${esc(nota, ctx)}</small></button>`;
+    const data = _lastData || {};
+    const aguardando = (data.receivables || []).filter((r) =>
+      typeof global.receivableIsAguardandoFaturamentoFinanceiro === "function"
+        ? global.receivableIsAguardandoFaturamentoFinanceiro(r)
+        : false
+    );
+    const aFaturar = aguardando.reduce((s, r) => s + Number(r.valor || 0), 0);
+    const acumulado = (data.vehicles || []).reduce((s, v) => {
+      if (!isOnPatio(v)) return s;
+      const diaria = Number(v.valor_diaria || 0);
+      if (!(diaria > 0) || !v.data_entrada) return s;
+      const dias =
+        typeof global.calcDays === "function"
+          ? Number(global.calcDays(v) || 0)
+          : Math.max(1, Math.ceil((Date.now() - new Date(v.data_entrada).getTime()) / 86400000));
+      return s + dias * diaria;
+    }, 0);
+    const aPagar = (data.payables || []).reduce((s, p) => {
+      if (p.cancelado) return s;
+      const pago = Number(p.valor_pago || 0) || (String(p.status || "").toUpperCase() === "PAGO" ? Number(p.valor || 0) : 0);
+      return s + Math.max(0, Number(p.valor || 0) - pago);
+    }, 0);
+    const saldo = (data.cash || []).reduce((s, mov) => {
+      if (mov.estornado || mov.estorno_de || mov.excluir_do_saldo === true || mov.aprovado_caixa === false) return s;
+      const val = Number(mov.valor || 0);
+      if (!(val > 0)) return s;
+      const tipo = String(mov.tipo_conta || mov.tipo || "").toUpperCase();
+      const entrada = tipo === "RECEBER" || tipo === "ENTRADA";
+      return s + (entrada ? val : -val);
+    }, 0);
     return `<section class="cmd-ops-kpis" aria-label="Indicadores financeiros">
+      ${card("patio:no_patio", "Acumulado no pátio", acumulado, "Diárias em formação")}
+      ${card("patio:aguardando_faturamento", "Aguardando faturamento", aFaturar, "Retirados sem faturar")}
+      ${card("financeiro:receber", "Total a receber", resumo?.aReceber, "Faturamento confirmado")}
+      ${card("financeiro:pagar", "Total a pagar", aPagar, "Obrigações em aberto")}
       ${card("financeiro:caixa", "Recebido no mês", resumo?.recebido, mes)}
-      ${card("financeiro:caixa", "Pago no mês", resumo?.pago, mes)}
-      ${card("financeiro:receber", "A receber", resumo?.aReceber, "Saldo pendente")}
-      ${card("financeiro:saidas", "A pagar no mês", resumo?.aPagar, mes)}
+      ${card("financeiro:caixa", "Saldo do Caixa", saldo, "Somente movimentações realizadas")}
     </section>`;
   }
 

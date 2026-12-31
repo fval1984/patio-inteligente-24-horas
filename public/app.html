@@ -8083,7 +8083,8 @@
               </button>
               <div class="ag-nav-sub" id="agNavPatioSub">
                 <button type="button" class="ag-nav-subbtn" data-ag-go="patio:inicio">Dashboard</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="patio:no_patio">Pátio</button>
+                <button type="button" class="ag-nav-subbtn" data-ag-go="patio:no_patio">Veículos no pátio</button>
+                <button type="button" class="ag-nav-subbtn" data-ag-go="patio:aguardando_faturamento">Aguardando faturamento</button>
                 <button type="button" class="ag-nav-subbtn" data-ag-go="patio:extrato_valores">Extrato</button>
               </div>
             </div>
@@ -8093,13 +8094,9 @@
                 <span class="dashboard-system-btn__title">Financeiro</span>
               </button>
               <div class="ag-nav-sub" id="agNavFinanceSub">
-                <button type="button" class="ag-nav-subbtn" data-ag-go="fin:visao">Visão geral</button>
                 <button type="button" class="ag-nav-subbtn" data-ag-go="fin:receber">Contas a receber</button>
                 <button type="button" class="ag-nav-subbtn" data-ag-go="fin:pagar">Contas a pagar</button>
                 <button type="button" class="ag-nav-subbtn" data-ag-go="fin:caixa">Caixa</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="fin:conciliacao">Conciliação bancária</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="fin:relatorios">Relatórios</button>
-                <button type="button" class="ag-nav-subbtn" data-ag-go="fin:config">Configurações financeiras</button>
               </div>
             </div>
             <div class="ag-nav-group" data-nav-module="remocao">
@@ -8398,7 +8395,8 @@
               <h2>Gestão de Pátio</h2>
               <nav id="patioSubnav" class="subnav patio-nav-inline" aria-label="Secções do pátio">
                 <button type="button" class="secondary" data-subview="inicio">Dashboard</button>
-                <button type="button" class="secondary" data-subview="no_patio">Pátio</button>
+                <button type="button" class="secondary" data-subview="no_patio">Veículos no pátio</button>
+                <button type="button" class="secondary" data-subview="aguardando_faturamento">Aguardando faturamento</button>
                 <button type="button" class="secondary" data-subview="extrato_valores">Extrato</button>
                 <button type="button" class="secondary hidden" data-patio-extra="1" data-subview="consultar_placa">Consultar placa</button>
                 <button type="button" class="secondary hidden" data-patio-extra="1" data-subview="removidos">Veículos removidos do pátio</button>
@@ -8795,8 +8793,7 @@
             <div class="section-card patio-subview hidden" data-subview="aguardando_faturamento">
               <div class="pill">Aguardando faturamento</div>
               <p class="notice" style="margin: 0 0 12px">
-                Ciclo do pátio já concluído (VRP). Selecione um ou mais veículos, preencha os dados de faturamento uma vez e gere um CDF para cada registro.
-                O botão Gerar Cobrança monta um demonstrativo dos veículos marcados do mesmo parceiro, sem faturar, mover ou alterar os registros.
+                Veículos já retirados, com diárias encerradas, ainda sem faturamento confirmado. Faturar confere o valor e o vencimento e só então cria a conta a receber.
               </p>
               <form id="patioAguardandoPlacaForm" class="filter-bar" style="margin: 0 0 12px" action="#" novalidate>
                 <label for="patioAguardandoPlaca">Placa</label>
@@ -8816,6 +8813,7 @@
                 </label>
                 <strong id="patioAguardandoSelCount">0 registros selecionados</strong>
                 <button type="button" id="patioAguardandoFaturarSel">Faturar Selecionados</button>
+                <button type="button" class="secondary" id="patioAguardandoVoltarSel">Voltar</button>
                 <button type="button" class="secondary" id="patioAguardandoFaturarConjunto">Gerar cobrança</button>
                 <button type="button" class="secondary hidden" id="patioAguardandoGerarCobranca">GERAR COBRANÇA</button>
               </div>
@@ -8826,14 +8824,13 @@
                   <thead>
                     <tr>
                       <th><input type="checkbox" id="patioAguardandoSelectHead" title="Selecionar todos" aria-label="Selecionar todos" /></th>
-                      <th>Placa</th>
-                      <th>Registo</th>
+                      <th>Data da saída</th>
+                      <th>RPP</th>
                       <th>Veículo</th>
-                      <th>RPF</th>
-                      <th>Saída / ciclo</th>
-                      <th>Valor</th>
-                      <th>Destinatário</th>
-                      <th>Faturamento</th>
+                      <th>Placa</th>
+                      <th>Diárias</th>
+                      <th>Valor total</th>
+                      <th>Ações</th>
                     </tr>
                   </thead>
                   <tbody id="tableFechamentoCiclo"></tbody>
@@ -10242,6 +10239,10 @@
             <input id="patioFatDestNome" name="destNome" type="text" required maxlength="180" autocomplete="name" />
             <label for="patioFatDestContato">Destinatário da cobrança — contato</label>
             <input id="patioFatDestContato" name="destContato" type="text" required maxlength="180" autocomplete="tel" placeholder="Telefone, e-mail ou WhatsApp" />
+            <label for="patioFatValor">Valor final</label>
+            <input id="patioFatValor" name="valorFinal" type="number" min="0.01" step="0.01" required />
+            <label for="patioFatVencimento">Vencimento</label>
+            <input id="patioFatVencimento" name="vencimento" type="date" required />
             <fieldset style="margin: 12px 0; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px">
               <legend>Documento emitido</legend>
               <label style="display:block;margin-bottom:6px">
@@ -11414,7 +11415,8 @@
           <summary>Gestão de pátio</summary>
           <div class="header-menu-nested">
             <button type="button" data-header-patio-sub="inicio">Dashboard</button>
-            <button type="button" data-header-patio-sub="no_patio">Pátio</button>
+            <button type="button" data-header-patio-sub="no_patio">Veículos no pátio</button>
+            <button type="button" data-header-patio-sub="aguardando_faturamento">Aguardando faturamento</button>
             <button type="button" data-header-patio-sub="extrato_valores">Extrato</button>
             <button type="button" class="hidden" data-patio-extra="1" data-header-patio-sub="consultar_placa">Consultar placa</button>
             <button type="button" class="hidden" data-patio-extra="1" data-header-patio-sub="removidos">Veículos removidos do pátio</button>
@@ -11427,13 +11429,9 @@
         <details class="header-menu-details" id="headerDetailsFinance">
           <summary>Financeiro</summary>
           <div class="header-menu-nested">
-            <button type="button" data-finance-subview="visao">Visão geral</button>
             <button type="button" data-finance-subview="receber">Contas a receber</button>
             <button type="button" data-finance-subview="pagar">Contas a pagar</button>
             <button type="button" data-finance-subview="caixa">Caixa</button>
-            <button type="button" data-finance-subview="conciliacao">Conciliação bancária</button>
-            <button type="button" data-finance-subview="relatorios">Relatórios</button>
-            <button type="button" data-finance-subview="config">Configurações financeiras</button>
           </div>
         </details>
 
@@ -11497,7 +11495,7 @@
     <script src="/finance-pix-ui.js?v=20261112pix1"></script>
     <script src="/patio-dashboard.js?v=20260715gestor"></script>
     <script src="/operational-metrics-service.js?v=20260727opsdash"></script>
-    <script src="/operational-dashboard-ui.js?v=20261223caderneta2"></script>
+    <script src="/operational-dashboard-ui.js?v=20261231fluxo2"></script>
     <script src="/partners-dashboard.js?v=20260605partners601"></script>
     <script src="/financial-partner-metrics-service.js?v=20260727fpdash"></script>
     <script src="/financial-partner-dashboard-ui.js?v=20260902contrast1"></script>
@@ -11507,7 +11505,7 @@
     <script src="/reboque-transporte-service.js?v=20261021reboque1"></script>
     <script src="/reboque-transporte-ui.js?v=20261126nfreb1"></script>
     <script src="/dashboard-metrics-service.js?v=20261112dash4"></script>
-    <script src="/amplipatio-dashboard.js?v=20261223caderneta2"></script>
+    <script src="/amplipatio-dashboard.js?v=20261231fluxo2"></script>
     <script src="/recibo-documento.js?v=20261023recibo6"></script>
     <script src="/vehicle-entry-inspection-checklist.js?v=20261130laudo1"></script>
     <script src="/vehicle-entry-inspection-laudo.js?v=20261130laudo1"></script>
@@ -11536,8 +11534,8 @@
     <script src="/vinculo-filtros.js?v=20261124per1"></script>
     <script src="/liberacao-financeiro.js?v=20261126entradas1"></script>
     <script src="/caixa-operacional.js?v=20261223caderneta2"></script>
-    <script src="/finance-estrutura-core.js?v=20261223caderneta1"></script>
-    <script src="/finance-estrutura.js?v=20261230lote1"></script>
+    <script src="/finance-estrutura-core.js?v=20261231fluxo2"></script>
+    <script src="/finance-estrutura.js?v=20261231fluxo2"></script>
     <script src="/parceiro-caderneta.js?v=20261117cad1"></script>
     <script src="/patio-extrato-service.js?v=20261105resumo2"></script>
     <script src="/patio-extrato-ui.js?v=20261124placa1"></script>
@@ -14348,6 +14346,12 @@
           }
           return false;
         }
+        if (r.vehicle_id && !opts.confirmadoFaturamento && !receivableAprovadoParaContasReceber(r)) {
+          if (!opts.silent) {
+            alert("Confirme o faturamento em Aguardando faturamento antes de enviar para Contas a receber.");
+          }
+          return false;
+        }
 
         const promovidoEm = new Date().toISOString();
         const metaAtual = receivableObservacoesMeta(r);
@@ -15030,6 +15034,7 @@
             origem_modulo: "PATIO_VRP",
             gerado_em: dataSaida,
             aguardando_faturamento_em: dataSaida,
+            financeiro_aprovado_contas_receber: result.vrpSemCobranca,
             sem_cobranca: result.vrpSemCobranca,
           },
           result.vrpSemCobranca
@@ -15042,8 +15047,10 @@
           period_end: dataSaida,
           valor: valorFechamento,
           status: "EM_ABERTO",
-          financeiro_aprovado_contas_receber: true,
+          financeiro_aprovado_contas_receber: false,
           patio_liberado_financeiro: true,
+          faturado_em: null,
+          contas_receber_em: null,
           observacoes: calcMeta,
         };
         if (billingPeriodStart && billingPeriodStart !== cycleRec?.period_start) {
@@ -15068,14 +15075,14 @@
                 period_end: dataSaida,
                 valor: valorFechamento,
                 status: "EM_ABERTO",
-                financeiro_aprovado_contas_receber: true,
+                financeiro_aprovado_contas_receber: false,
                 patio_liberado_financeiro: true,
               },
               {
                 period_end: dataSaida,
                 valor: valorFechamento,
                 status: "EM_ABERTO",
-                financeiro_aprovado_contas_receber: true,
+                financeiro_aprovado_contas_receber: false,
               },
               { period_end: dataSaida, valor: valorFechamento, status: "EM_ABERTO" },
             ];
@@ -15162,13 +15169,13 @@
                 {
                   ...insertBase,
                   status: "EM_ABERTO",
-                  financeiro_aprovado_contas_receber: true,
+                  financeiro_aprovado_contas_receber: false,
                   patio_liberado_financeiro: true,
                 },
                 {
                   ...insertBase,
                   status: "EM_ABERTO",
-                  financeiro_aprovado_contas_receber: true,
+                  financeiro_aprovado_contas_receber: false,
                 },
                 { ...insertBase, status: "EM_ABERTO" },
               ];
@@ -15870,6 +15877,15 @@
        */
       function receivableIsAguardandoFaturamentoFinanceiro(r) {
         if (!r || r.status === "PAGO") return false;
+        if (
+          r.vehicle_id &&
+          !receivableAprovadoParaContasReceber(r) &&
+          !receivableSemCobrancaFinanceira(r) &&
+          (r.period_end || r.status === RECEIVABLE_AGUARDANDO_LANCAMENTO)
+        ) {
+          const vehicle = (state.vehicles || []).find((v) => String(v.id) === String(r.vehicle_id));
+          if (!vehicle || String(vehicle.status || "").toUpperCase() === "REMOVIDO" || vehicle.data_saida) return true;
+        }
         if (receivableHasPaidSiblingCycle(r)) return false;
         if (receivableFluxoFinanceiroQuitado(r)) return false;
         if (receivableSemCobrancaFinanceira(r)) return false;
@@ -19792,7 +19808,6 @@
         const patioTitleReset = document.querySelector("#viewPatio .patio-toolbar h2");
         if (patioTitleReset) patioTitleReset.textContent = "Gestão de Pátio";
         patioSubnav?.querySelector('[data-subview="fechando_ciclo"]')?.classList.add("hidden");
-        patioSubnav?.querySelector('[data-subview="aguardando_faturamento"]')?.classList.add("hidden");
         applyPatioSimplifiedNav();
         const vehicleDailyReset = document.getElementById("vehicleDaily");
         const vehicleDailyWrap = vehicleDailyReset?.closest("div");
@@ -23835,6 +23850,17 @@
         }
         if (nomeEl) nomeEl.value = dest.nome;
         if (contatoEl) contatoEl.value = dest.contato;
+        const valorEl = document.getElementById("patioFatValor");
+        const vencEl = document.getElementById("patioFatVencimento");
+        if (valorEl) valorEl.value = Number(r.valor || 0).toFixed(2);
+        if (vencEl) {
+          const saida = String(v?.data_saida || r.period_end || "").slice(0, 10);
+          const base = /^\d{4}-\d{2}-\d{2}$/.test(saida) ? saida : new Date().toISOString().slice(0, 10);
+          const fimMes = new Date(Number(base.slice(0, 4)), Number(base.slice(5, 7)), 0);
+          const mm = String(fimMes.getMonth() + 1).padStart(2, "0");
+          const dd = String(fimMes.getDate()).padStart(2, "0");
+          vencEl.value = r.previsao_pagamento || `${fimMes.getFullYear()}-${mm}-${dd}`;
+        }
         const tipo = dest.tipo === "COBRANCA" ? "COBRANCA" : dest.tipo === "NF" ? "NF" : "";
         form.querySelectorAll('input[name="patioFatTipo"]').forEach((el) => {
           el.checked = el.value === tipo;
@@ -23900,8 +23926,27 @@
             tipoFaturamento: tipo,
           },
         };
-        const ok = await ensureReceivablePromotedToContasReceber(receivableId, promoteOpts);
-        if (!ok) return false;
+        const valorFinal = Number(opts?.valor || document.getElementById("patioFatValor")?.value || r?.valor || 0);
+        const vencimento = String(opts?.vencimento || document.getElementById("patioFatVencimento")?.value || "").slice(0, 10);
+        if (!(valorFinal > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(vencimento)) {
+          if (!opts?.silent) alert("Confirme o valor final e o vencimento.");
+          return false;
+        }
+        const rpcFat = await supabase.rpc("patio_faturar_cobranca", {
+          p_user_id: effectiveUserId(),
+          p_receivable_id: receivableId,
+          p_valor: valorFinal,
+          p_vencimento: vencimento,
+          p_destinatario: nome,
+          p_contato: contato,
+          p_tipo: tipo || "COBRANCA",
+          p_rpp: vehicle ? vehicleRpfNome(vehicle) : nome,
+        });
+        if (rpcFat.error) {
+          if (!opts?.silent) alert(rpcFat.error.message);
+          return false;
+        }
+        const ok = true;
 
         let closureWarning = "";
         if (closure?.id) {
@@ -23994,6 +24039,25 @@
         document.getElementById("patioFaturamentoModalClose")?.addEventListener("click", closePatioFaturamentoModal);
         document.getElementById("patioAguardandoFaturarSel")?.addEventListener("click", () => {
           openCdfFaturamentoLote([...patioAguardandoSelecionados]);
+        });
+        document.getElementById("patioAguardandoVoltarSel")?.addEventListener("click", async () => {
+          const ids = [...patioAguardandoSelecionados];
+          if (!ids.length) return;
+          if (!confirm(`Desfazer a retirada e devolver ${ids.length} veículo(s) ao pátio?`)) return;
+          for (const id of ids) {
+            const { error } = await supabase.rpc("finance_voltar_retirada", {
+              p_user_id: effectiveUserId(),
+              p_receivable_id: id,
+            });
+            if (error) {
+              alert(error.message);
+              break;
+            }
+          }
+          patioAguardandoSelecionados.clear();
+          await Promise.all([loadVehicles(), loadReceivables(), loadCycleClosures()]);
+          renderVehicles();
+          updateDashboard();
         });
         document.getElementById("patioAguardandoFaturarConjunto")?.addEventListener("click", () => {
           const ids = [...patioAguardandoSelecionados];
@@ -24162,7 +24226,7 @@
             totalEl.textContent = `Total: ${n} ${label}`;
           } else {
             const sum = rows.reduce((s, r) => s + Number(r.valor || 0), 0);
-            totalEl.innerHTML = `<strong>Total</strong> · ${n} ${label} · ${escapeHtml(formatCurrency(sum))}`;
+            totalEl.innerHTML = `<strong>Total aguardando faturamento</strong> · ${n} ${label} · ${escapeHtml(formatCurrency(sum))}`;
           }
         }
         const hint = document.getElementById("patioAguardandoPlacaHint");
@@ -24180,7 +24244,7 @@
             lista.length && patioAguardandoParceiroId
               ? "Nenhum veículo aguardando faturamento com o parceiro selecionado."
               : "Nenhum veículo aguardando faturamento. Depois de concluir o ciclo no pátio (VRP), o registro aparece aqui até emitir a nota fiscal ou a cobrança.",
-            9
+            8
           );
           patioAguardandoSelecionados.clear();
           patioAguardandoAtualizarSelecao();
@@ -24211,23 +24275,23 @@
             const closureAttr = closure?.id ? ` data-closure-id="${closure.id}"` : "";
             const marcado = patioAguardandoSelecionados.has(String(r.id)) ? " checked" : "";
             const destaque = String(r.id) === String(patioAguardandoTopoDestaque) ? ' style="outline: 2px solid #8a9a3a"' : "";
+            const diarias = closure?.diarias || receivableObservacoesMeta(r)?.calculo_patio?.dias || "-";
             return `
               <tr data-receivable-row="${r.id}" data-vehicle-row="${vehicle.id}"${destaque}>
                 <td data-label="Selecionar"><input type="checkbox" class="patio-aguardando-check" value="${escapeHtml(String(r.id))}"${marcado} aria-label="Selecionar ${escapeHtml(vehicle.placa || "veículo")}" /></td>
-                <td data-label="Placa">${vehiclePlateOpenHtml(vehicle.placa, vehicle.id, "sm")}</td>
-                <td data-label="Registo">${patioRegistoBadgeHtml("vrp")}</td>
+                <td data-label="Data da saída">${escapeHtml(pFim)}</td>
+                <td data-label="RPP">${escapeHtml(financeStripFinmetaText(rpfNome) || "-")}</td>
                 <td data-label="Veículo">${escapeHtml([vehicle.marca, vehicle.modelo].filter(Boolean).join(" ") || "-")}</td>
-                <td data-label="RPF">${escapeHtml(financeStripFinmetaText(rpfNome) || "-")}</td>
-                <td data-label="Saída / ciclo"><span class="notice" style="display:block">${escapeHtml(pIni)} → ${escapeHtml(pFim)}</span></td>
-                <td data-label="Valor">${valorCiclo}</td>
-                <td data-label="Destinatário">${escapeHtml(destTxt)}</td>
-                <td class="actions" data-label="Faturamento">
+                <td data-label="Placa">${vehiclePlateOpenHtml(vehicle.placa, vehicle.id, "sm")}</td>
+                <td data-label="Diárias">${escapeHtml(String(diarias))}</td>
+                <td data-label="Valor total">${valorCiclo}</td>
+                <td class="actions" data-label="Ações">
                   ${
                     FINANCE_MANUAL_ONLY || isGestorPista
                       ? `<span class="notice">Faturamento no perfil do gestor do sistema.</span>`
-                      : `<button type="button" class="secondary" data-action="patio_finalizar_faturamento" data-id="${vehicle.id}" data-receivable-id="${r.id}"${closureAttr}>Faturar Serviço</button>
-                  <button type="button" class="secondary" data-action="editar_aguardando_faturamento" data-id="${vehicle.id}" data-receivable-id="${r.id}">Editar</button>
-                  <button type="button" class="secondary" data-action="apagar_aguardando_faturamento" data-id="${vehicle.id}" data-receivable-id="${r.id}">Apagar</button>`
+                      : `<button type="button" class="secondary" data-action="editar_aguardando_faturamento" data-id="${vehicle.id}" data-receivable-id="${r.id}">Editar</button>
+                  <button type="button" class="secondary" data-action="patio_voltar_retirada" data-id="${vehicle.id}" data-receivable-id="${r.id}">Voltar</button>
+                  <button type="button" class="secondary" data-action="patio_finalizar_faturamento" data-id="${vehicle.id}" data-receivable-id="${r.id}"${closureAttr}>Faturar</button>`
                   }
                 </td>
               </tr>`;
@@ -34135,6 +34199,25 @@ ${body}
           return;
         }
 
+        if (action === "patio_voltar_retirada") {
+          if (FINANCE_MANUAL_ONLY || isGestorPista) return;
+          const receivableId = button.getAttribute("data-receivable-id");
+          if (!receivableId) return;
+          if (!confirm("Desfazer a retirada e devolver o veículo ao pátio?")) return;
+          const { error } = await supabase.rpc("finance_voltar_retirada", {
+            p_user_id: effectiveUserId(),
+            p_receivable_id: receivableId,
+          });
+          if (error) {
+            alert(error.message);
+            return;
+          }
+          await Promise.all([loadVehicles(), loadReceivables(), loadCycleClosures()]);
+          renderVehicles();
+          updateDashboard();
+          return;
+        }
+
         if (action === "editar_aguardando_faturamento" || action === "apagar_aguardando_faturamento") {
           if (FINANCE_MANUAL_ONLY || isGestorPista) return;
           const receivableId = button.getAttribute("data-receivable-id");
@@ -35347,9 +35430,31 @@ ${body}
         }
         const diariasCalc = Math.max(1, Math.ceil((new Date(isoFim).getTime() - new Date(isoInicio).getTime()) / 86400000));
         const valorSugerido = vehicle ? calcPeriodTotal(vehicle, isoInicio, isoFim) : Number(r.valor || 0);
+        const metaAtual = typeof receivableObservacoesMeta === "function" ? receivableObservacoesMeta(r) : {};
+        const servicosInput = prompt(
+          "Serviços adicionais (R$)",
+          String(Number(metaAtual.taxas_adicionais || metaAtual.calculo_patio?.taxasAdicionais || 0).toFixed(2)).replace(".", ",")
+        );
+        if (servicosInput == null) return;
+        const servicosNovo = Number(String(servicosInput).replace(/\./g, "").replace(",", "."));
+        if (!Number.isFinite(servicosNovo) || servicosNovo < 0) {
+          alert("Serviços inválidos.");
+          return;
+        }
+        const descontoInput = prompt(
+          "Desconto (R$)",
+          String(Number(metaAtual.valor_desconto || 0).toFixed(2)).replace(".", ",")
+        );
+        if (descontoInput == null) return;
+        const descontoNovo = Number(String(descontoInput).replace(/\./g, "").replace(",", "."));
+        if (!Number.isFinite(descontoNovo) || descontoNovo < 0) {
+          alert("Desconto inválido.");
+          return;
+        }
+        const valorSugeridoComAjuste = Math.max(0, Math.round((Number(valorSugerido || 0) + servicosNovo - descontoNovo) * 100) / 100);
         const valorInput = prompt(
-          "Valor (R$)",
-          String(Number(r.valor || closure?.valor || valorSugerido || 0).toFixed(2)).replace(".", ",")
+          "Valor final (R$)",
+          String(Number(r.valor || closure?.valor || valorSugeridoComAjuste || 0).toFixed(2)).replace(".", ",")
         );
         if (valorInput == null) return;
         const valorNovo = Number(String(valorInput).replace(/\./g, "").replace(",", "."));
@@ -35357,11 +35462,22 @@ ${body}
           alert("Valor inválido.");
           return;
         }
+        const rpfNome = String(novoRpf || "").trim();
+        const packed = financeMetaPack(
+          {
+            ...metaAtual,
+            taxas_adicionais: servicosNovo,
+            valor_desconto: descontoNovo,
+            financeiro_aprovado_contas_receber: false,
+          },
+          rpfNome
+        );
         const recPatch = {
-          responsavel_pagamento: String(novoRpf || "").trim() || null,
+          responsavel_pagamento: packed || rpfNome || null,
           period_start: isoInicio,
           period_end: isoFim,
           valor: valorNovo,
+          financeiro_aprovado_contas_receber: false,
         };
         const { error: recErr } = await runSupabaseWrite(() =>
           supabase.from("receivables").update(recPatch).eq("id", receivableId).eq("user_id", effectiveUserId())
@@ -35369,6 +35485,19 @@ ${body}
         if (recErr) {
           alertSupabaseError(recErr, "Não foi possível salvar as alterações.");
           return;
+        }
+        if (vehicle?.id) {
+          await runSupabaseWrite(() =>
+            supabase
+              .from("vehicles")
+              .update({
+                responsavel_financeiro_nome: rpfNome || null,
+                data_saida: isoFim,
+                updated_at: new Date().toISOString(),
+              })
+              .eq("id", vehicle.id)
+              .eq("user_id", effectiveUserId())
+          );
         }
         if (closure) {
           await runSupabaseWrite(() =>

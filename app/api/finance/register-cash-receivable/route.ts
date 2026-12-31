@@ -439,6 +439,19 @@ async function ensureReceivableMarkedPaid(
   userId: string,
   receivableId: string
 ) {
+  const { data: atual } = await supabase
+    .from("receivables")
+    .select("id,vehicle_id,financeiro_aprovado_contas_receber,status")
+    .eq("id", receivableId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (
+    atual?.vehicle_id &&
+    atual.financeiro_aprovado_contas_receber !== true &&
+    String(atual.status || "").toUpperCase() !== "PAGO"
+  ) {
+    return false;
+  }
   const patch = {
     status: "PAGO",
     financeiro_aprovado_contas_receber: true,
@@ -714,7 +727,7 @@ async function revertReceivableToAguardando(
     if (error && /invalid input value for enum payment_status.*AGUARDANDO/i.test(error.message)) {
       ({ error } = await supabase
         .from("receivables")
-        .update({ status: "EM_ABERTO", updated_at: now })
+        .update({ status: "EM_ABERTO", financeiro_aprovado_contas_receber: false, updated_at: now })
         .eq("id", rec.id)
         .eq("user_id", userId));
     }
@@ -913,7 +926,7 @@ export async function POST(request: NextRequest) {
     if (recoverEntries.length > 0) {
       const loaded = await loadReceivablesFromRecoverEntries(supabase, userId, recoverEntries);
       const stats = await processReceivableBatch(supabase, userId, loaded.receivables, loaded.placaByVehicle, {
-        markUnpaidAsPaid: true,
+        markUnpaidAsPaid: false,
         overrides: loaded.overrides,
       });
       const cleanup = await cleanupDuplicateCashEntradas(supabase, userId);
@@ -933,7 +946,7 @@ export async function POST(request: NextRequest) {
       );
       await cleanupDuplicateCashEntradas(supabase, userId);
       const stats = await processReceivableBatch(supabase, userId, receivables, placaByVehicle, {
-        markUnpaidAsPaid: true,
+        markUnpaidAsPaid: false,
       });
       const cleanup = await cleanupDuplicateCashEntradas(supabase, userId);
       return NextResponse.json({
@@ -968,7 +981,7 @@ export async function POST(request: NextRequest) {
       let vrpStats = { created: 0, updated: 0, failed: 0, skipped: 0, markedPaid: 0, total: 0 };
       if (vrpWithoutCash.length) {
         vrpStats = await processReceivableBatch(supabase, userId, vrpWithoutCash, vrpPlacaMap, {
-          markUnpaidAsPaid: true,
+          markUnpaidAsPaid: false,
         });
       }
 
